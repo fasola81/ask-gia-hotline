@@ -78,32 +78,61 @@ Carriers, Twilio, and the model provider still process the live call audio and t
 
 ## Local development
 
-Needs Node.js 22 or newer.
+Needs Node.js 22 or newer. Clone this repo, then:
 
 ```bash
+git clone https://github.com/fasola81/ask-gia-hotline.git
+cd ask-gia-hotline
 npm install
+cp .env.example .env
+```
+
+`.env.example` lists every environment variable. Leave `GEMINI_API_KEY` empty for mock mode. Do not commit `.env`.
+
+### Tests
+
+```bash
 npm test
+npm run typecheck
+```
+
+Tests cover safety filters, conversation flow, TwiML, Twilio signatures, and a fake ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
+
+### Mock mode
+
+With no `GEMINI_API_KEY` in `.env`, the server uses mock Gia and does not call Gemini.
+
+```bash
 npm start
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). With no `GEMINI_API_KEY`, the server uses mock Gia, so you can test the ConversationRelay path without paid APIs.
-
-In a second terminal:
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). In a second terminal:
 
 ```bash
 npm run simulate
 ```
 
-That script pretends to be Twilio, sends a birthday-card prompt, and prints Gia’s streamed reply.
+That script pretends to be Twilio, sends a birthday-card prompt, and prints Gia’s streamed reply. `npm run dev` restarts the server on file changes.
 
-To try a real phone call from your machine:
+To use live Gemini locally, put your key in `.env` as `GEMINI_API_KEY` and restart.
 
-1. Copy `.env.example` to `.env` and fill in the values from your secret store. Do not commit `.env`.
+### Tunnel a local server to Twilio
+
+Twilio needs a public HTTPS webhook and a `wss://` WebSocket. A tunnel such as ngrok can expose the local server:
+
+1. Keep `.env` filled in. For a real call, set `TWILIO_AUTH_TOKEN` so signature checks run, and set `GEMINI_API_KEY` if you want live Gia.
 2. Start the server: `npm start`
-3. Expose it with a tunnel that supports WebSockets, for example `ngrok http 8080`
-4. Set `PUBLIC_BASE_URL` to the tunnel’s `https://` origin and restart
-5. Point the Twilio number webhook at `https://YOUR_TUNNEL/voice` (HTTP POST)
-6. Call `+1 908 317 3744`
+3. In another terminal, start a tunnel that supports WebSockets:
+
+```bash
+ngrok http 8080
+```
+
+4. Copy the tunnel’s `https://` origin into `.env` as `PUBLIC_BASE_URL`, with no trailing slash, and restart `npm start`.
+5. In the Twilio Console, set the `+1 908 317 3744` voice webhook to `https://YOUR_TUNNEL/voice` with HTTP POST. This README does not change the live number for you.
+6. Call `+1 908 317 3744`.
+
+`PUBLIC_BASE_URL` must match the tunnel host. The TwiML response tells Twilio to open `wss://YOUR_TUNNEL/ws`.
 
 ## Environment
 
@@ -113,11 +142,16 @@ To try a real phone call from your machine:
 | `TWILIO_ACCOUNT_SID` | Yes for live Twilio | Account that owns the phone number |
 | `TWILIO_AUTH_TOKEN` | Yes for live Twilio | Validates `X-Twilio-Signature` on the webhook and WebSocket handshake |
 | `GEMINI_API_KEY` | Yes for live Gia | Google Gemini API key. If empty, mock Gia is used. |
+| `GOOGLE_API_KEY` | No | Alias used only when `GEMINI_API_KEY` is empty. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-helium` |
 | `TTS_PROVIDER` | No | Defaults to `ElevenLabs` through Twilio ConversationRelay |
 | `TTS_VOICE` | No | Defaults to Twilio’s `en-US` ElevenLabs voice with the v4 model |
-| `PORT` | No | Defaults to `8080` |
+| `PORT` | No | Defaults to `8080`. Cloud Run sets this automatically. |
 | `REQUIRE_TWILIO_SIGNATURE` | No | `1` forces signature checks. If unset, checks turn on when an auth token is present. |
+| `GCP_PROJECT_ID` | Deploy only | Google Cloud project for `npm run deploy` |
+| `GCP_REGION` | Deploy only | Cloud Run region. Defaults to `us-central1`. |
+| `CLOUD_RUN_SERVICE` | Deploy only | Cloud Run service name. Defaults to `ask-gia`. |
+| `GCP_SERVICE_ACCOUNT_KEY` | Deploy only | Optional service-account JSON for `npm run deploy`. |
 
 ElevenLabs is used as ConversationRelay’s TTS provider. You do not need a separate ElevenLabs API key unless you later move TTS off Twilio.
 
@@ -215,6 +249,7 @@ Use [DEMO.md](DEMO.md). Show a live call in the first 10 to 15 seconds, and keep
 
 ```text
 src/server.ts         HTTP webhook, landing page, WebSocket upgrade
+src/load-env.ts       Loads .env for local npm start and simulate
 src/twiml.ts          ConversationRelay TwiML
 src/relay.ts          setup / prompt / interrupt / streaming tokens
 src/conversation.ts   rounds, history, barge-in

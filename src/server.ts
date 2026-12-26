@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { loadLocalEnv } from "./load-env.js";
 import { httpsUrl, loadConfig, websocketUrl } from "./config.js";
+
+loadLocalEnv();
 import { createLlm } from "./llm.js";
 import { attachRelay, getSessionCount } from "./relay.js";
 import { headerValue, validateTwilioSignature } from "./signature.js";
