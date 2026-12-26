@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.gcloud/
 .env
 .env.*
 !.env.example

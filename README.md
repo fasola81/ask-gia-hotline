@@ -121,26 +121,69 @@ To try a real phone call from your machine:
 
 ElevenLabs is used as ConversationRelay’s TTS provider. You do not need a separate ElevenLabs API key unless you later move TTS off Twilio.
 
-## Hosting
+## Hosting on Google Cloud Run
 
-ConversationRelay needs a **long-lived WebSocket** for the whole call, plus a public HTTPS webhook. Host this Node process on a platform that keeps a server open and supports WSS, such as [Fly.io](https://fly.io) or [Render](https://render.com).
+ConversationRelay needs a public HTTPS webhook and a WebSocket that stays open for the whole call. Cloud Run supports WebSockets when HTTP/2 end-to-end is off. A Cloud Run request, including a WebSocket, can last up to 60 minutes.
 
-Grok Build app publishing serves request/response web apps. It does not document long-lived WebSocket upgrades, so it is the wrong host for the live phone path. Use Fly.io or Render for the public HTTPS + WSS URL that judges will call.
+This deploy uses:
 
-Deploy steps for Fly.io:
+- request timeout `3600` seconds, so a full call is not cut off at the 5-minute default
+- session affinity, so a reconnect is more likely to reach the same instance
+- `min-instances=1`, so judges do not hit a cold start
+- `1` vCPU and `512Mi` memory, the smallest Cloud Run size that can serve more than one call at a time
+- CPU always allocated, so the warm instance can answer immediately
+- HTTP/2 end-to-end disabled, which WebSockets require
+- Twilio and Gemini secrets from Secret Manager, mounted as environment variables
+
+Call state lives in memory on the instance that holds the WebSocket. `max-instances=2` is enough for a hackathon demo. A reconnect that lands on a different instance starts a fresh Gia session.
+
+The included `Dockerfile` builds the TypeScript server and runs `node dist/server.js` on port `8080`. Cloud Run sets `PORT`.
+
+### One-command deploy
+
+Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), then:
 
 ```bash
-fly launch --no-deploy
-fly secrets set PUBLIC_BASE_URL=https://YOUR_APP.fly.dev
-fly secrets set TWILIO_ACCOUNT_SID=...
-fly secrets set TWILIO_AUTH_TOKEN=...
-fly secrets set GEMINI_API_KEY=...
-fly deploy
+export GCP_PROJECT_ID=YOUR_PROJECT_ID
+export TWILIO_ACCOUNT_SID=...
+export TWILIO_AUTH_TOKEN=...
+export GEMINI_API_KEY=...
+# Optional if gcloud is already logged in:
+# export GCP_SERVICE_ACCOUNT_KEY='{"type":"service_account",...}'
+npm run deploy
 ```
 
-Then set the Twilio voice webhook to `https://YOUR_APP.fly.dev/voice`.
+`scripts/deploy-cloud-run.sh` enables the needed APIs, stores the runtime secrets in Secret Manager, deploys the service, sets `PUBLIC_BASE_URL` to the Cloud Run URL, and checks that `POST /voice` returns ConversationRelay TwiML with the matching `wss://` URL.
 
-The included `Dockerfile` runs `npm start` on port 8080.
+Optional overrides: `GCP_REGION` (default `us-central1`) and `CLOUD_RUN_SERVICE` (default `ask-gia`).
+
+### Owner setup if you deploy by hand
+
+1. Create a Google Cloud project and turn on billing. Cloud Run, Cloud Build, Artifact Registry, and Secret Manager all require a billing account. `min-instances=1` with CPU always allocated bills for one warm instance even when nobody is calling.
+2. Enable APIs:
+
+```bash
+gcloud services enable \
+  run.googleapis.com \
+  cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com \
+  secretmanager.googleapis.com \
+  iam.googleapis.com
+```
+
+3. Create a service account for deploys and grant:
+   - `roles/run.admin`
+   - `roles/iam.serviceAccountUser`
+   - `roles/cloudbuild.builds.editor`
+   - `roles/artifactregistry.writer`
+   - `roles/secretmanager.admin`
+   - `roles/storage.admin`
+   - `roles/serviceusage.serviceUsageConsumer`
+4. Put `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `GEMINI_API_KEY` in Secret Manager, or export them before `npm run deploy`.
+5. Run `npm run deploy`.
+6. Point the Twilio number at the printed `https://HOST/voice` webhook. Do not buy another number.
+
+After deploy, the webhook URL is `https://HOST/voice` and ConversationRelay connects to `wss://HOST/ws`.
 
 ## Twilio console
 
@@ -179,5 +222,6 @@ src/safety.ts         kid-safety checks
 src/llm.ts            Gemini streaming, with a local mock
 src/prompt.ts         Gia persona and welcome line
 public/index.html     Parent and judge landing page
+scripts/deploy-cloud-run.sh  One-command Cloud Run deploy
 tests/                Conversation and safety tests
 ```
