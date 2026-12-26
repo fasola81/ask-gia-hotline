@@ -1,0 +1,31 @@
+{
+  "name": "ask-gia",
+  "version": "1.0.0",
+  "description": "Ask Gia: AI or Human? A kid-safe real-time voice hotline on Twilio ConversationRelay.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "tsx src/server.ts",
+    "start:prod": "node dist/server.js",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "simulate": "tsx scripts/simulate-call.ts",
+    "deploy": "bash scripts/deploy-cloud-run.sh"
+  },
+  "dependencies": {
+    "twilio": "^6.4.1",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
