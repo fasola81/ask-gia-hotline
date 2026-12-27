@@ -1,5 +1,5 @@
 import { clueForCase, isSurpriseRequest, pickMysteryCase, type MysteryCase } from "./cases.js";
-import { formatNewsStorySpoken, type NewsStory } from "./news.js";
+import { formatNewsStorySpoken, NEWS_EXHAUSTED_SPOKEN, type NewsStory } from "./news.js";
 import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./safety.js";
 import {
   ABOUT_SWIFTLEARN_SPOKEN,
@@ -65,9 +65,11 @@ const HELP_REQUEST =
 const NEWS_REQUEST =
   /\b(?:ai news|latest news|today'?s news|headlines|in the news|read the news|news update|news feed|tell me the news)\b|^\s*news\s*[?.!]*$/i;
 const NEXT_STORY_REQUEST =
-  /\b(?:next story|another story|more news|next headline|next update|next article)\b/i;
+  /\b(?:next story|another story|more news|any more news|other news|next news|another news|more ai news|next headline|next update|next article|keep going with the news)\b/i;
+const NEWS_MODE_NEXT_REQUEST =
+  /^\s*(?:next|next one|the next one|hear the next one|another|another one|keep going|go on|continue|more|any more|what else|skip|pass|yes|yeah|sure)(?:\s+please)?\s*[.?!]*$/i;
 const NEWS_FOLLOWUP_REQUEST =
-  /\b(?:tell me more|more about that|more details|explain that|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
+  /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
 const ABOUT_SWIFTLEARN_REQUEST =
   /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b/i;
 const ASK_HUMAN_FIRST_REQUEST =
@@ -172,6 +174,10 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return { type: "news", next: true };
   }
 
+  if (session.mode === "news" && NEWS_MODE_NEXT_REQUEST.test(normalized)) {
+    return { type: "news", next: true };
+  }
+
   if (NEWS_REQUEST.test(normalized)) {
     return { type: "news", next: false };
   }
@@ -270,11 +276,18 @@ export function presentNewsStory(
   advance: boolean,
 ): string {
   const safeStories = stories.length > 0 ? stories : [];
-  if (safeStories.length === 0) {
-    return "I could not pull the latest SwiftLearn news right now. Visit swiftlearn dot A I slash A I hyphen news, or say surprise me for a task challenge!";
+  if (safeStories.length === 0 || session.newsIndex >= safeStories.length) {
+    session.activeNewsStory = null;
+    session.mode = "explore";
+    session.turnsInCurrentRound = 0;
+    session.lastInterruptedUtterance = "";
+    session.history.push({ role: "user", content: advance ? "Next AI news story." : "Share the latest AI news." });
+    session.history.push({ role: "assistant", content: NEWS_EXHAUSTED_SPOKEN });
+    session.lastAssistantFull = NEWS_EXHAUSTED_SPOKEN;
+    trimHistory(session);
+    return NEWS_EXHAUSTED_SPOKEN;
   }
-  const index = session.newsIndex % safeStories.length;
-  const story = safeStories[index] ?? safeStories[0]!;
+  const story = safeStories[session.newsIndex]!;
   const isFirst = !advance && session.newsIndex === 0;
   session.newsIndex += 1;
   session.mode = "news";

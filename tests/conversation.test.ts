@@ -11,7 +11,7 @@ import {
   withRoundCheer,
 } from "../src/conversation.js";
 import { createMockLlm } from "../src/llm.js";
-import { FALLBACK_NEWS_STORIES } from "../src/news.js";
+import { FALLBACK_NEWS_STORIES, NEWS_EXHAUSTED_SPOKEN } from "../src/news.js";
 import { buildSystemPrompt, progressSummary, signOff } from "../src/prompt.js";
 
 describe("planTurn", () => {
@@ -72,15 +72,20 @@ describe("planTurn", () => {
 });
 
 describe("session memory, news, and game loop", () => {
-  it("presents news stories cleanly and routes follow-ups to the LLM with story context", () => {
+  it("presents news stories in order, supports natural next phrases, and stops after the 2-week list", () => {
     const session = createSession("CA1");
     const spoken = presentNewsStory(session, FALLBACK_NEWS_STORIES, false);
     assert.equal(session.mode, "news");
     assert.equal(session.activeNewsStory?.sourceName, "USA TODAY");
     assert.match(spoken, /Parents Take a Closer Look at AI Toys/);
 
-    const followUp = planTurn(session, "tell me more");
-    assert.equal(followUp.type, "llm");
+    assert.equal(planTurn(session, "tell me more").type, "llm");
+    assert.equal(planTurn(session, "hear more about this story").type, "llm");
+    assert.deepEqual(planTurn(session, "hear the next one"), { type: "news", next: true });
+    assert.deepEqual(planTurn(session, "the next one"), { type: "news", next: true });
+    assert.deepEqual(planTurn(session, "more news"), { type: "news", next: true });
+    assert.deepEqual(planTurn(session, "any more news"), { type: "news", next: true });
+    assert.deepEqual(planTurn(session, "what else"), { type: "news", next: true });
 
     const sysPrompt = buildSystemPrompt({
       mode: session.mode,
@@ -90,6 +95,12 @@ describe("session memory, news, and game loop", () => {
     });
     assert.match(sysPrompt, /USA TODAY/);
     assert.match(sysPrompt, /Do NOT emit any \[ROUND:/);
+
+    assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /South Carolina Lawmakers/);
+    assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /Safe Medicines/);
+    assert.equal(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), NEWS_EXHAUSTED_SPOKEN);
+    assert.equal(session.mode, "explore");
+    assert.equal(session.activeNewsStory, null);
   });
 
   it("launches a task challenge and sets Beat 2 ready for keypad or voice vote", () => {

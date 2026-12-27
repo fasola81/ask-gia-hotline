@@ -41,6 +41,24 @@ describe("news formatting & parsing", () => {
     assert.match(spoken, /Safety update via Example News/);
     assert.match(spoken, /Take your time\. Would you like to hear more about this story, or hear the next one\?/);
   });
+
+  it("keeps all stories from the last 14 days (even >15) and excludes older dates", () => {
+    const nowMs = Date.parse("2026-12-27T12:00:00Z");
+    const days = Array.from({ length: 18 }, (_, i) => {
+      const date = new Date(nowMs - i * 86_400_000).toISOString().slice(0, 10);
+      return {
+        date,
+        stories: [
+          { title: `Day ${i} A`, summary: "", whyItMatters: "", sourceName: "Src", tag: "AI" },
+          { title: `Day ${i} B`, summary: "", whyItMatters: "", sourceName: "Src", tag: "AI" },
+        ],
+      };
+    });
+    const parsed = parseNewsPayload(days, { maxAgeDays: 14, nowMs });
+    // Days 0..14 inclusive = 15 calendar days * 2 stories = 30 stories; days 15..17 excluded.
+    assert.equal(parsed.length, 30);
+    assert.equal(parsed.some((s) => s.title.startsWith("Day 15")), false);
+  });
 });
 
 describe("createNewsProvider", () => {

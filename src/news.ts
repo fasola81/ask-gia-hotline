@@ -25,7 +25,10 @@ type NewsApiDay = {
 const DEFAULT_NEWS_URL = "https://swiftlearn.ai/api/ai-news";
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_TIMEOUT_MS = 4_000;
-const MAX_CACHED_STORIES = 15;
+export const NEWS_LOOKBACK_DAYS = 14;
+
+export const NEWS_EXHAUSTED_SPOKEN =
+  "We have run out of recent news stories from the last two weeks! Check back later to hear the latest news stories from SwiftLearn.ai, or let me know if you want to explore an AI or Human task.";
 
 export const FALLBACK_NEWS_STORIES: NewsStory[] = [
   {
@@ -110,13 +113,25 @@ export function formatNewsStorySpoken(story: NewsStory, isFirst: boolean): strin
   return `${intro} ${title}. ${why} Take your time. Would you like to hear more about this story, or hear the next one?`;
 }
 
-export function parseNewsPayload(payload: unknown): NewsStory[] {
+export function parseNewsPayload(
+  payload: unknown,
+  options?: { maxAgeDays?: number; nowMs?: number },
+): NewsStory[] {
   if (!Array.isArray(payload)) {
     return [];
   }
+  const nowMs = options?.nowMs ?? Date.now();
+  const cutoffIso =
+    options?.maxAgeDays !== undefined
+      ? new Date(nowMs - options.maxAgeDays * 86_400_000).toISOString().slice(0, 10)
+      : null;
+
   const flat: NewsStory[] = [];
   for (const dayEntry of payload as NewsApiDay[]) {
-    const date = typeof dayEntry?.date === "string" ? dayEntry.date : "";
+    const date = typeof dayEntry?.date === "string" ? dayEntry.date.trim() : "";
+    if (cutoffIso && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < cutoffIso) {
+      continue;
+    }
     const stories = Array.isArray(dayEntry?.stories) ? dayEntry.stories : [];
     for (const raw of stories) {
       if (!raw || typeof raw.title !== "string" || !raw.title.trim()) {
@@ -130,9 +145,6 @@ export function parseNewsPayload(payload: unknown): NewsStory[] {
         sourceName: cleanSpokenAscii(raw.sourceName ?? "SwiftLearn.ai"),
         tag: cleanSpokenAscii(raw.tag ?? "AI"),
       });
-      if (flat.length >= MAX_CACHED_STORIES) {
-        return flat;
-      }
     }
   }
   return flat;
@@ -174,10 +186,10 @@ export function createNewsProvider(options?: {
         throw new Error(`news fetch failed with status ${response.status}`);
       }
       const data: unknown = await response.json();
-      const parsed = parseNewsPayload(data);
-      if (parsed.length === 0) {
-        throw new Error("news feed returned no stories");
+      if (!Array.isArray(data)) {
+        throw new Error("news feed payload was not an array");
       }
+      const parsed = parseNewsPayload(data, { maxAgeDays: NEWS_LOOKBACK_DAYS });
       cachedStories = parsed;
       expiresAt = Date.now() + ttlMs;
       return parsed;

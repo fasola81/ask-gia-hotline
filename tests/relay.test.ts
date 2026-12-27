@@ -62,6 +62,14 @@ describe("ConversationRelay websocket", () => {
     const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
     assert.match(joinTokens(news2), /South Carolina Lawmakers/);
 
+    const news3 = await collectTurn(socket, [{ type: "prompt", voicePrompt: "what else", last: true }]);
+    assert.match(joinTokens(news3), /Safe Medicines/);
+
+    const exhausted = await collectTurn(socket, [{ type: "prompt", voicePrompt: "more news", last: true }]);
+    assert.match(joinTokens(exhausted), /run out of recent news stories/i);
+    assert.match(joinTokens(exhausted), /check back later/i);
+    assert.match(joinTokens(exhausted), /SwiftLearn dot A-I/i);
+
     const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
     assert.match(joinTokens(bye), /Thanks for calling Ask Gia from SwiftLearn dot A-I/);
     assert.equal(joinTokens(bye).includes("ranked"), false);
