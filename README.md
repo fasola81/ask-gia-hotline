@@ -16,7 +16,7 @@ A real-time educational voice AI hotline for kids, families, educators, and adul
 4. Twilio ConversationRelay handles speech-to-text, text-to-speech, turn-taking, and interruptions.
 5. This server runs the Gia conversation, streams reply tokens back to Twilio, and stops speaking when the child barges in.
 
-Gia’s first line says she is an AI and asks callers to skip private info. Callers can ask or use the keypad: **`4`** live AI news (grounded in `https://swiftlearn.ai/api/ai-news`, with source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with rank & breakdown. Replies stay concise and educational (2–3 spoken sentences), with ~8-second silence nudges, true barge-in memory, and a gentle 6-minute call guard.
+Gia’s first line says she is an AI and asks callers to skip private info. Callers can ask or use the keypad: **`4`** live AI news (grounded in `https://swiftlearn.ai/api/ai-news`, with source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with task count & breakdown. Replies stay concise and educational (2–3 spoken sentences), with ~20-second silence check-ins, true barge-in memory, and a gentle 6-minute call guard.
 
 ## Architecture
 
@@ -257,7 +257,7 @@ src/safety.ts         kid-safety checks
 src/llm.ts            Gemini streaming, with a local mock
 src/news.ts           Live SwiftLearn.ai /api/ai-news feed cache & fallback
 src/cases.ts          24-case all-ages task bank and surprise-me matcher
-src/prompt.ts         Gia persona, SwiftLearn knowledge, ranks, nudges, and welcome line
+src/prompt.ts         Gia persona, SwiftLearn knowledge, nudges, and welcome line
 public/index.html     Parent and judge landing page
 scripts/deploy-cloud-run.sh  One-command Cloud Run deploy
 tests/                Conversation and safety tests

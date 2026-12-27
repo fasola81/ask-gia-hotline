@@ -57,7 +57,7 @@ const REPEAT_REQUEST =
 const HINT_REQUEST =
   /\b(?:give me a hint|need a hint|want a hint|i don'?t know|i'?m not sure|not sure|help me decide|no idea)\b|^\s*(?:a\s+)?hint\s*[?.!]*$/i;
 const SCORE_REQUEST =
-  /\b(?:what'?s my score|my score|how many rounds|what'?s my rank|my rank|my badge|score check|check my score|am i a detective)\b/i;
+  /\b(?:what'?s my score|my score|how many rounds|how many tasks|score check|check my score|recap)\b/i;
 const SKIP_REQUEST =
   /\b(?:skip this(?: one)?|different (?:one|case)|swap (?:this|cases)|next (?:one|case))\b|^\s*(?:skip|pass)\s*[?.!]*$/i;
 const HELP_REQUEST =
@@ -366,13 +366,7 @@ export function withRoundCheer(session: SessionState, spoken: string, countsAsRo
   }
   const nextRound = session.rounds + 1;
   if (/\bround\b/i.test(spoken)) {
-    if (nextRound === 3 && !/\bdetective\b/i.test(spoken)) {
-      return `${spoken.trimEnd()} You're an Official AI Detective!`;
-    }
     return spoken;
-  }
-  if (nextRound === 3) {
-    return `${spoken.trimEnd()} That's round 3, you're an Official AI Detective!`;
   }
   return `${spoken.trimEnd()} That's round ${nextRound}!`;
 }

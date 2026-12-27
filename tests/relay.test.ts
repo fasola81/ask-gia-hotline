@@ -158,14 +158,15 @@ describe("ConversationRelay websocket", () => {
 
     const bye = await collectTurn(socket, [{ type: "prompt", voicePrompt: "goodbye", last: true }]);
     const byeSpoken = joinTokens(bye);
-    assert.match(byeSpoken, /Super A-I Sleuth after 2 rounds/);
+    assert.match(byeSpoken, /We explored 2 tasks together/);
     assert.match(byeSpoken, /1 for A-I and 1 for both/);
+    assert.equal(/badge|detective|rank/i.test(byeSpoken), false);
 
     socket.close();
     await close();
   });
 
-  it("supports full DTMF keypad gameplay and awards Official AI Detective on round 3", async () => {
+  it("supports full DTMF keypad gameplay and recaps 3 tasks cleanly without badges", async () => {
     const { port, close } = await startRelay(createMockLlm());
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
@@ -192,12 +193,14 @@ describe("ConversationRelay websocket", () => {
     assert.match(joinTokens(case3), /number 3/);
 
     const vote3 = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
-    assert.match(joinTokens(vote3), /Official A-I Detective/);
+    assert.match(joinTokens(vote3), /round 3/i);
+    assert.equal(/badge|detective/i.test(joinTokens(vote3)), false);
 
     const wrap = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
     const wrapText = joinTokens(wrap);
-    assert.match(wrapText, /Official A-I Detective after 3 rounds/);
+    assert.match(wrapText, /We explored 3 tasks together/);
     assert.match(wrapText, /1 for A-I, 1 for a human, and 1 for both/);
+    assert.equal(/badge|detective|rank/i.test(wrapText), false);
     assert.equal(wrap.at(-1)?.type, "end");
 
     socket.close();
@@ -394,7 +397,7 @@ describe("ConversationRelay websocket", () => {
     const score = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "what's my score", last: true },
     ]);
-    assert.match(joinTokens(score), /1 round, ranked Junior A-I Scout/i);
+    assert.match(joinTokens(score), /explored 1 task so far/i);
 
     const autoCase2 = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "yeah", last: true },

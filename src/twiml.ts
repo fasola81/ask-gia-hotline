@@ -27,7 +27,7 @@ export function buildVoiceTwiml(config: AppConfig): string {
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
-    hints: "Gia, SwiftLearn, Ask a Human First, responsible AI, AI news, latest news, next story, tell me more, courses, classes, verify, AI, human, both, both together, AI or human, surprise me, mystery case, detective, badge, hint, repeat, score, skip, birthday card, photos, friend, sad, homework, goodbye",
+    hints: "Gia, SwiftLearn, Ask a Human First, responsible AI, AI news, latest news, next story, tell me more, courses, classes, verify, AI, human, both, both together, AI or human, surprise me, mystery case, hint, repeat, score, skip, birthday card, photos, friend, sad, homework, goodbye",
   });
   return response.toString();
 }

@@ -76,22 +76,6 @@ export type PromptGameState = {
   recentOpeners?: string[];
 };
 
-export function detectiveRank(rounds: number): string {
-  if (rounds >= 5) {
-    return "Chief AI Detective";
-  }
-  if (rounds >= 3) {
-    return "Official AI Detective";
-  }
-  if (rounds === 2) {
-    return "Super AI Sleuth";
-  }
-  if (rounds === 1) {
-    return "Junior AI Scout";
-  }
-  return "";
-}
-
 export function buildSystemPrompt(state: PromptGameState): string {
   const nextRound = state.rounds + 1;
   const lines = [
@@ -138,11 +122,11 @@ export function buildSystemPrompt(state: PromptGameState): string {
     if (state.turnsInCurrentRound === 0) {
       lines.push(
         `- Beat 1 (new task). If the caller has NOT guessed AI, human, or both yet, ask ONE short question for their call. Do NOT mention a round number or emit a [ROUND:...] tag.`,
-        `- Only if the caller already gave a verdict, give an educational 2-sentence explanation, celebrate Round ${nextRound}${milestoneCue(nextRound)}, and end with [ROUND:AI], [ROUND:HUMAN], or [ROUND:BOTH].`,
+        `- Only if the caller already gave a verdict, give an educational 2-sentence explanation, mention Round ${nextRound}, invite another task or AI news, and end with [ROUND:AI], [ROUND:HUMAN], or [ROUND:BOTH].`,
       );
     } else {
       lines.push(
-        `- Beat 2 (caller answered your prompt). Give an educational 2-sentence explanation with a concrete takeaway, celebrate Round ${nextRound}${milestoneCue(nextRound)}, invite another task or AI news, and ALWAYS end with [ROUND:AI], [ROUND:HUMAN], or [ROUND:BOTH].`,
+        `- Beat 2 (caller answered your prompt). Give an educational 2-sentence explanation with a concrete takeaway, mention Round ${nextRound}, invite another task or AI news, and ALWAYS end with [ROUND:AI], [ROUND:HUMAN], or [ROUND:BOTH].`,
       );
     }
     return lines.join("\n");
@@ -156,32 +140,17 @@ export function buildSystemPrompt(state: PromptGameState): string {
   return lines.join("\n");
 }
 
-function milestoneCue(nextRound: number): string {
-  if (nextRound === 1) {
-    return " (mention 3 rounds earns the Official AI Detective badge)";
-  }
-  if (nextRound === 2) {
-    return " (one more round for the Official AI Detective badge)";
-  }
-  if (nextRound === 3) {
-    return ' (celebrate earning the "Official AI Detective" badge and invite a bonus task, AI news, or pressing 9 to wrap up)';
-  }
-  return ` (bonus Round ${nextRound})`;
-}
-
 export function progressSummary(rounds: number, breakdown?: RoundBreakdown): string {
   if (rounds <= 0) {
-    return "No task rounds finished yet! Finish 3 rounds to earn the Official AI Detective badge, or press 4 for live AI news.";
+    return "You have not explored any AI or Human tasks yet. Say explore a task, or press 4 for the latest AI news.";
   }
-  const roundWord = rounds === 1 ? "round" : "rounds";
-  const rank = detectiveRank(rounds);
+  const taskWord = rounds === 1 ? "task" : "tasks";
   const breakdownLine = formatBreakdown(breakdown);
-  const remaining = Math.max(0, 3 - rounds);
-  const badgeLine =
-    remaining > 0
-      ? `Only ${remaining} more ${remaining === 1 ? "round" : "rounds"} until the Official AI Detective badge!`
-      : "You already earned your Official AI Detective badge!";
-  return [`You're at ${rounds} ${roundWord}, ranked ${rank}!`, breakdownLine, badgeLine]
+  return [
+    `You have explored ${rounds} ${taskWord} so far.`,
+    breakdownLine,
+    "Take your time, would you like to try another task or hear today's AI news?",
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -191,16 +160,12 @@ export function signOff(rounds: number, breakdown?: RoundBreakdown): string {
   if (rounds <= 0) {
     return `Thanks for calling Ask Gia from SwiftLearn dot A I! ${takeaway}`;
   }
-  const roundWord = rounds === 1 ? "round" : "rounds";
-  const rank = detectiveRank(rounds);
-  const rankLine = rank
-    ? `You earned the rank of ${rank} after ${rounds} ${roundWord}!`
-    : `You finished ${rounds} ${roundWord}!`;
+  const taskWord = rounds === 1 ? "task" : "tasks";
   const breakdownLine = formatBreakdown(breakdown);
   if (breakdownLine) {
-    return `Thanks for calling Ask Gia from SwiftLearn dot A I! ${rankLine} ${breakdownLine} ${takeaway}`;
+    return `Thanks for calling Ask Gia from SwiftLearn dot A I! We explored ${rounds} ${taskWord} together. ${breakdownLine} ${takeaway}`;
   }
-  return `Thanks for calling Ask Gia from SwiftLearn dot A I! ${rankLine} ${takeaway}`;
+  return `Thanks for calling Ask Gia from SwiftLearn dot A I! We explored ${rounds} ${taskWord} together. ${takeaway}`;
 }
 
 function formatBreakdown(breakdown?: RoundBreakdown): string {

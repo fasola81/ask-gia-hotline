@@ -12,7 +12,7 @@ import {
 } from "../src/conversation.js";
 import { createMockLlm } from "../src/llm.js";
 import { FALLBACK_NEWS_STORIES } from "../src/news.js";
-import { buildSystemPrompt, detectiveRank, progressSummary, signOff } from "../src/prompt.js";
+import { buildSystemPrompt, progressSummary, signOff } from "../src/prompt.js";
 
 describe("planTurn", () => {
   it("sends a normal task to the model", () => {
@@ -55,7 +55,7 @@ describe("planTurn", () => {
     }
   });
 
-  it("ends the call on goodbye with detective rank, round count, and verdict breakdown", () => {
+  it("ends the call on goodbye with task count and verdict breakdown (no badge or rank)", () => {
     const session = createSession("CA1");
     session.rounds = 3;
     session.verdicts = { ai: 1, human: 1, both: 1 };
@@ -64,9 +64,9 @@ describe("planTurn", () => {
     if (plan.type === "speak") {
       assert.equal(plan.endCall, true);
       assert.equal(plan.storeInHistory, false);
-      assert.match(plan.text, /Official AI Detective/);
-      assert.match(plan.text, /3 rounds/);
+      assert.match(plan.text, /We explored 3 tasks together/);
       assert.match(plan.text, /1 for AI, 1 for a human, and 1 for both/);
+      assert.equal(/badge|detective|rank/i.test(plan.text), false);
     }
   });
 });
@@ -134,15 +134,12 @@ describe("session memory, news, and game loop", () => {
     assert.equal(session.activeCase, null);
   });
 
-  it("awards Official AI Detective on round 3 cheer and ranks across tiers", () => {
+  it("appends simple round number on round 3 without badge or rank wording", () => {
     const session = createSession("CA1");
     session.rounds = 2;
-    assert.match(withRoundCheer(session, "Nice thinking, AI wins!", true), /Official AI Detective/);
-    assert.equal(detectiveRank(0), "");
-    assert.equal(detectiveRank(1), "Junior AI Scout");
-    assert.equal(detectiveRank(2), "Super AI Sleuth");
-    assert.equal(detectiveRank(3), "Official AI Detective");
-    assert.equal(detectiveRank(5), "Chief AI Detective");
+    const cheered = withRoundCheer(session, "Nice thinking, AI wins!", true);
+    assert.match(cheered, /That's round 3!/);
+    assert.equal(/badge|detective|rank/i.test(cheered), false);
   });
 
   it("truncates an interrupted reply and advances game turn when interrupted mid-stream", () => {
@@ -217,15 +214,16 @@ describe("session memory, news, and game loop", () => {
     assert.match(prompt, /avoid starting with "Spot on" or "Brilliant thinking"/);
   });
 
-  it("formats progressSummary and signOff cleanly across round counts", () => {
-    assert.match(progressSummary(0), /No task rounds finished yet/i);
-    assert.match(progressSummary(1, { ai: 1, human: 0, both: 0 }), /Only 2 more rounds/i);
-    assert.match(progressSummary(3, { ai: 1, human: 1, both: 1 }), /already earned your Official AI Detective badge/i);
+  it("formats progressSummary and signOff cleanly across task counts", () => {
+    assert.match(progressSummary(0), /have not explored any AI or Human tasks yet/i);
+    assert.match(progressSummary(1, { ai: 1, human: 0, both: 0 }), /explored 1 task so far/i);
+    assert.match(progressSummary(3, { ai: 1, human: 1, both: 1 }), /explored 3 tasks so far/i);
+    assert.equal(/badge|detective|rank/i.test(progressSummary(3, { ai: 1, human: 1, both: 1 })), false);
     assert.match(signOff(0), /Thanks for calling Ask Gia from SwiftLearn dot A I/);
-    assert.match(signOff(1), /Junior AI Scout after 1 round/);
+    assert.match(signOff(1), /We explored 1 task together/);
     assert.match(
       signOff(3, { ai: 1, human: 1, both: 1 }),
-      /Official AI Detective after 3 rounds.*1 for AI, 1 for a human, and 1 for both/,
+      /We explored 3 tasks together.*1 for AI, 1 for a human, and 1 for both/,
     );
   });
 });

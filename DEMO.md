@@ -21,6 +21,6 @@ Interrupt Gia mid-sentence to show live barge-in memory. Say a fake phone number
 Voiceover or on-screen line: Twilio ConversationRelay handles STT/TTS, DTMF keypad navigation (`0/1/2/3/4/5/6/9`), echo filtering, and barge-in; the Cloud Run WebSocket server streams Gemini replies grounded in live `swiftlearn.ai/api/ai-news` data.
 
 **2:40–2:55 — Sign-off**  
-Caller presses `9` or says *"Goodbye."* Gia recaps the call, rank/breakdown (if tasks were played), and closes with: *"Think first, ask a human first, and use AI with care."*
+Caller presses `9` or says *"Goodbye."* Gia recaps the call, task breakdown (if tasks were explored), and closes with: *"Think first, ask a human first, and use AI with care."*
 
 Keep the published video under 3 minutes. Judges may stop watching after that.
