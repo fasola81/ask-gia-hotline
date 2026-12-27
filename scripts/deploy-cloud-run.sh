@@ -111,7 +111,7 @@ gcloud run deploy "$SERVICE" \
   --project "$PROJECT_ID" \
   --region "$REGION" \
   --source . \
-  --allow-unauthenticated \
+  --no-invoker-iam-check \
   --port 8080 \
   --timeout 3600 \
   --session-affinity \
