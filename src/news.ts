@@ -28,7 +28,7 @@ const DEFAULT_TIMEOUT_MS = 4_000;
 export const NEWS_LOOKBACK_DAYS = 14;
 
 export const NEWS_EXHAUSTED_SPOKEN =
-  "We have run out of recent news stories from the last two weeks! Check back later to hear the latest news stories from SwiftLearn.ai, or let me know if you want to explore an AI or Human task.";
+  "We have run out of recent news stories from the last two weeks! Check back later to hear the latest news stories from SwiftLearn.ai, or let me know if you want a quick Did You Know AI pointer or to plan an AI project.";
 
 export const FALLBACK_NEWS_STORIES: NewsStory[] = [
   {
@@ -330,7 +330,13 @@ export function createNewsProvider(options?: {
 
   return {
     async getStories() {
-      if (cachedStories && Date.now() < expiresAt) {
+      if (cachedStories) {
+        if (Date.now() >= expiresAt && !inflight) {
+          // Stale-while-revalidate: serve immediately and refresh in the background
+          // so callers never stall on an external news fetch.
+          inflight = refresh();
+          void inflight.catch(() => {});
+        }
         return cachedStories;
       }
       if (!inflight) {

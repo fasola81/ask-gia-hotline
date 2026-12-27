@@ -100,7 +100,7 @@ async function main(): Promise<void> {
   };
 
   if (interactive) {
-    console.log("Interactive mode. Type a message, or use /dtmf 0,1,2,3,4,5,6,9, /interrupt, /quit.\n");
+    console.log("Interactive mode. Type a message, or use /dtmf 0,1,2,3,4,9, /interrupt, /quit.\n");
     const rl = createInterface({ input, output });
     try {
       while (!endedByServer && socket.readyState === socket.OPEN) {
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
           console.log("  [sent interrupt]");
           continue;
         }
-        if (/^\/dtmf [01234569]$/.test(line)) {
+        if (/^\/dtmf [012349]$/.test(line)) {
           const digit = line.slice(-1);
           const done = await sendDtmf(digit);
           if (done) {
@@ -136,7 +136,14 @@ async function main(): Promise<void> {
     const script =
       customPrompts.length > 0
         ? customPrompts
-        : ["about SwiftLearn", "AI news", "tell me more", "surprise me", "I pick both together", "goodbye"];
+        : [
+            "AI news",
+            "did you know",
+            "how can I automate email parsing with AI",
+            "they come into a shared Gmail inbox",
+            "about SwiftLearn",
+            "goodbye",
+          ];
     for (const prompt of script) {
       if (endedByServer || socket.readyState !== socket.OPEN) {
         break;

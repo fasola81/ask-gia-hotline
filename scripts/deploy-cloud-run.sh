@@ -124,7 +124,7 @@ gcloud run deploy "$SERVICE" \
   --no-use-http2 \
   --cpu-boost \
   --set-secrets "TWILIO_ACCOUNT_SID=TWILIO_ACCOUNT_SID:latest,TWILIO_AUTH_TOKEN=TWILIO_AUTH_TOKEN:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest" \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite},REQUIRE_TWILIO_SIGNATURE=1,TTS_PROVIDER=${TTS_PROVIDER:-ElevenLabs},TTS_VOICE=${TTS_VOICE:-cgSgspJ2msm6clMCkdW9-flash_v2_5}" \
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite},REQUIRE_TWILIO_SIGNATURE=1,TTS_PROVIDER=${TTS_PROVIDER:-ElevenLabs},TTS_VOICE=${TTS_VOICE:-cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75}" \
   --quiet
 
 SERVICE_URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"

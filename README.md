@@ -1,10 +1,10 @@
-# Ask Gia: AI or Human?
+# Ask Gia: AI Voice Guide
 
 [![test](https://github.com/fasola81/ask-gia-hotline/actions/workflows/test.yml/badge.svg)](https://github.com/fasola81/ask-gia-hotline/actions/workflows/test.yml)
 
-A real-time educational voice AI hotline for kids, families, educators, and adults. Callers talk to **Gia**, SwiftLearn.ai’s AI guide, to learn about **SwiftLearn.ai**, explore the **Ask a Human First** rule, hear live stories from [`swiftlearn.ai/ai-news`](https://swiftlearn.ai/ai-news), and play the interactive **AI or Human?** task challenge.
+A real-time educational voice AI hotline for builders, families, educators, and curious learners of all ages. Callers talk to **Gia**, SwiftLearn.ai’s AI guide, to hear live stories from [`swiftlearn.ai/ai-news`](https://swiftlearn.ai/ai-news), pick up quick **Did You Know?** pointers about what AI actually is, and map out real AI projects step by step — like automating email parsing. Learning about **SwiftLearn.ai** is available anytime as the last optional topic.
 
-- Owner: SwiftLearn LLC ([SwiftLearn.ai](https://swiftlearn.ai)), AI-literacy education for kids and families
+- Owner: SwiftLearn LLC ([SwiftLearn.ai](https://swiftlearn.ai)), AI-literacy education for kids, families, and adults
 - Hackathon: [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2 Voice-First NPC
 - Phone: **+1 908 317 3744**
 - Live Landing Page: [https://ask-gia-jrijyanunq-uc.a.run.app](https://ask-gia-jrijyanunq-uc.a.run.app)
@@ -15,12 +15,12 @@ A real-time educational voice AI hotline for kids, families, educators, and adul
 
 1. A caller dials **+1 908 317 3744**.
 2. Twilio requests TwiML from `POST /voice`.
-3. The server returns `<Pause length="1"/>` (so PSTN audio finishes cutting through without clipping) followed by `<Connect><ConversationRelay>` pointing at `wss://YOUR_HOST/ws`.
-4. After the WebSocket `setup` event settles for `500ms`, the server streams Gia’s welcome greeting (disclosing upfront that she is an AI, not a person, with a brief privacy reminder).
-5. Twilio ConversationRelay handles Deepgram speech-to-text, ElevenLabs text-to-speech, DTMF keypad input, turn-taking, and barge-in.
-6. This server runs local pre-LLM safety checks, routes deterministic/live-news flows or streams Google Gemini tokens back to Twilio, and stops immediately when the caller interrupts.
+3. The server returns `<Pause length="1"/>` (so PSTN audio finishes cutting through without clipping) followed by `<Connect><ConversationRelay>` with `backgroundnoisereduction="true"` pointing at `wss://YOUR_HOST/ws`.
+4. On WebSocket `setup`, the server proactively warms the live news cache and waits `700ms` before streaming Gia’s sentence-chunked welcome greeting (disclosing upfront that she is an AI, not a person, with a brief privacy reminder).
+5. Twilio ConversationRelay handles Deepgram speech-to-text, tuned ElevenLabs `flash_v2_5` text-to-speech, DTMF keypad input, turn-taking, and barge-in.
+6. This server runs local pre-LLM safety checks, routes live news / Did You Know pointers / project starters, or streams sentence-buffered Google Gemini replies back to Twilio, stopping immediately when the caller interrupts.
 
-Callers can speak naturally or use the keypad: **`4`** live AI news from the past 14 days of `https://swiftlearn.ai/api/ai-news` (with keyword/synonym topic search and source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield, NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with task count & breakdown. Replies stay concise and educational (2–3 spoken sentences) with unhurried caller pacing (~20-second silence wait and at most one calm check-in), true barge-in memory (`utteranceUntilInterrupt`), `A-I` wire-boundary TTS pronunciation normalization, Gemini timeout/role normalization with a stale-turn sequence guard, and a gentle 6-minute call guard.
+Callers can speak naturally or use the keypad: **`1`** live AI news from the past 14 days of `https://swiftlearn.ai/api/ai-news` (with topic search and source-cited follow-ups), **`2`** quick **Did You Know?** AI pointers (16 non-repeating concepts with follow-up examples), **`3`** AI project planning (e.g., automating email parsing, meeting notes, support triage, receipts), **`4`** optional info about SwiftLearn.ai (49 free courses & Springfield, NJ classes), **`0`** help, and **`9`** wrap-up with a recap of what you covered. Replies stay concise and educational (2–3 spoken sentences) with unhurried caller pacing (~20-second silence wait and at most one calm check-in), true barge-in memory (`utteranceUntilInterrupt`), `A-I` wire-boundary TTS pronunciation normalization, Gemini timeout/role normalization with a stale-turn sequence guard, and a gentle 6-minute call guard.
 
 ## Architecture
 
@@ -36,14 +36,14 @@ Twilio number +1 908 317 3744
 Cloud Run: Ask Gia server  ---- TwiML: <Pause length="1"/><Connect><ConversationRelay url="wss://HOST/ws">
     ^
     |  WSS JSON: setup / prompt / interrupt / dtmf
-    |  WSS JSON: text tokens (streamed, formatForTts -> "A-I", last=true)
+    |  WSS JSON: text tokens (sentence-buffered, formatForTts -> "A-I", last=true)
     v
 Twilio ConversationRelay
-    |  Deepgram STT + ElevenLabs Jessica (flash_v2_5) TTS + DTMF + barge-in
+    |  Deepgram STT (noise reduction) + ElevenLabs Jessica (flash_v2_5-0.95_0.75_0.75) + DTMF + barge-in
     v
-Local safety filter -> deterministic / 14-day news cache / Google Gemini (gemini-3.5-flash-lite streaming)
+Local safety filter -> 14-day stale-while-revalidate news cache / AI pointers / Google Gemini (gemini-3.5-flash-lite)
                                               ^
-                                              |  HTTPS GET (15-min TTL cache, 4s timeout)
+                                              |  HTTPS GET (15-min TTL, background refresh, 4s timeout)
                                               +---- https://swiftlearn.ai/api/ai-news
 ```
 
@@ -58,20 +58,22 @@ sequenceDiagram
     Twilio->>Gia: POST /voice (signed)
     Gia-->>Twilio: Pause 1s + ConversationRelay TwiML
     Twilio->>Gia: WSS setup
-    Note over Gia: Wait 500ms for media settle
-    Gia-->>Twilio: Stream welcome greeting (Gia is an AI)
-    Caller->>Twilio: Speech or DTMF (0/1/2/3/4/5/6/9)
+    Note over Gia: Warm news cache + 700ms settle
+    Gia-->>Twilio: Sentence-chunked welcome greeting (Gia is an AI)
+    Caller->>Twilio: Speech or DTMF (1/2/3/4/0/9)
     Twilio->>Gia: prompt / dtmf
     Gia->>Gia: Local PII & safety check (never stored)
     alt Live AI news request
-        Gia->>News: Read 14-day cached feed / topic match
+        Gia->>News: Read stale-while-revalidate 14-day cache
         News-->>Gia: Story metadata & source URL
-    else Open-ended / follow-up
-        Gia->>LLM: Stream normalized history + context
-        LLM-->>Gia: Tokens (10s timeout, stale-turn guard)
+    else Did You Know pointer / project intro
+        Gia-->>Twilio: Sentence-chunked pointer or starter
+    else Follow-up / project coaching
+        Gia->>LLM: Stream normalized history + mode prompt
+        LLM-->>Gia: Tokens buffered into natural phrases
     end
-    Gia-->>Twilio: formatForTts() tokens ("A-I")
-    Twilio->>Caller: Spoken reply
+    Gia-->>Twilio: formatForTts() phrase chunks ("A-I")
+    Twilio->>Caller: Smooth spoken reply
     Caller->>Twilio: Barges in
     Twilio->>Gia: interrupt (utteranceUntilInterrupt)
     Gia->>Gia: Abort stream & save spoken prefix
@@ -81,11 +83,11 @@ sequenceDiagram
 
 Real PSTN phone testing revealed several edge cases that shaped the production pipeline:
 
-1. **Zero-clipping opening greeting:** Sending the welcome line via TwiML `welcomeGreeting` clipped on cellular cut-through and raced ElevenLabs startup. Moving to `<Pause length="1"/>` plus a post-`setup` `500ms` WebSocket settle eliminated opening clipping and static.
-2. **Reliable short caller answers:** ConversationRelay’s `echoPromptFiltering` can strip short caller words that match the AI’s previous prompt (such as *"AI"*, *"human"*, or *"explore a task"*). Disabling `echoPromptFiltering` and using `interruptSensitivity="low"` let callers answer once without repeating themselves.
-3. **Clear `"A-I"` pronunciation at the TTS boundary:** ElevenLabs `flash_v2_5` sometimes pronounced `"AI"` as `"A"`. A wire-boundary `formatForTts()` transform normalizes `AI`, `A I`, `A.I.`, and `swiftlearn.ai` to `A-I` / `SwiftLearn dot A-I` right before sending tokens to Twilio, keeping logs and LLM context clean.
-4. **Defense-in-depth safety & race guards:** Local PII, distress, and prompt-injection checks run before Gemini is ever called (`storeInHistory: false` guarantees private details never enter chat history). Outgoing LLM calls enforce normalized alternating roles, a 10-second watchdog timeout, and a per-session `turnSeq` guard so late chunks from superseded turns never talk over a newer reply.
-5. **Grounded 14-day live AI News:** `src/news.ts` fetches and caches `https://swiftlearn.ai/api/ai-news` (15-minute TTL, 4-second timeout, strict 14-day window with offline fallback). Callers can step through every recent story without repeats, search by keyword/synonym topic, and ask for source-cited educational takeaways without hallucination.
+1. **Zero-clipping opening greeting:** Sending the welcome line via TwiML `welcomeGreeting` clipped on cellular cut-through and raced ElevenLabs startup. Moving to `<Pause length="1"/>`, `backgroundnoisereduction="true"`, and a post-`setup` `700ms` WebSocket settle eliminated opening clipping and static.
+2. **Smooth first-call ElevenLabs audio (no micro-chunk starvation):** Streaming tiny raw LLM fragments caused choppy prosody on cold first calls. Adding a `createSpeechChunker()` phrase/sentence buffer, splitting deterministic replies with `splitIntoSpokenChunks()`, and tuning ElevenLabs Jessica to `flash_v2_5-0.95_0.75_0.75` (calm speed `0.95`, stability `0.75`, similarity `0.75`) keeps audio steady from the very first sentence.
+3. **Stale-while-revalidate live news cache:** `src/news.ts` warms `https://swiftlearn.ai/api/ai-news` on server boot and call `setup`, serving cached stories immediately (0ms) even after TTL expiry while refreshing asynchronously in the background.
+4. **Reliable short caller answers & `"A-I"` pronunciation:** Disabling `echoPromptFiltering` with `interruptSensitivity="low"` stops short caller words from being dropped. A wire-boundary `formatForTts()` transform converts `AI`, `A I`, `A.I.`, and `swiftlearn.ai` to `A-I` / `SwiftLearn dot A-I` right before sending tokens to Twilio.
+5. **Defense-in-depth safety & race guards:** Local PII, distress, and prompt-injection checks run before Gemini is ever called (`storeInHistory: false`). Outgoing LLM calls enforce normalized alternating roles, a 10-second watchdog timeout, and a per-session `turnSeq` guard so late chunks from superseded turns never talk over a newer reply.
 
 ## Safety approach
 
@@ -121,7 +123,7 @@ npm test
 npm run typecheck
 ```
 
-Runs 59 unit and integration tests across 7 test files covering safety filters, conversation flow, live 14-day AI news matching, TwiML, Twilio signatures, and a simulated ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
+Runs unit and integration tests across 7 test files covering safety filters, phrase/sentence TTS chunking, conversation routing, AI pointers, project coaching, stale-while-revalidate 14-day AI news caching, TwiML, Twilio signatures, and a simulated ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
 
 ### Mock mode
 
@@ -170,7 +172,7 @@ ngrok http 8080
 | `GOOGLE_API_KEY` | No | Alias used only when `GEMINI_API_KEY` is empty. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-3.5-flash-lite` |
 | `TTS_PROVIDER` | No | Defaults to `ElevenLabs` through Twilio ConversationRelay |
-| `TTS_VOICE` | No | Defaults to ElevenLabs Jessica (`cgSgspJ2msm6clMCkdW9-flash_v2_5`) |
+| `TTS_VOICE` | No | Defaults to ElevenLabs Jessica (`cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75`) |
 | `PORT` | No | Defaults to `8080`. Cloud Run sets this automatically. |
 | `REQUIRE_TWILIO_SIGNATURE` | No | `1` forces signature checks. If unset, checks turn on when an auth token is present. |
 | `GCP_PROJECT_ID` | Deploy only | Google Cloud project for `npm run deploy` |
@@ -275,9 +277,9 @@ src/relay.ts          setup / prompt / interrupt / streaming tokens
 src/conversation.ts   rounds, history, barge-in
 src/safety.ts         kid-safety checks
 src/llm.ts            Gemini streaming, with a local mock
-src/news.ts           Live SwiftLearn.ai /api/ai-news feed cache & fallback
-src/cases.ts          24-case all-ages task bank and surprise-me matcher
-src/prompt.ts         Gia persona, SwiftLearn knowledge, nudges, and welcome line
+src/news.ts           Live SwiftLearn.ai /api/ai-news stale-while-revalidate cache
+src/pointers.ts       16 "Did You Know?" AI pointers & project starters (email parsing first)
+src/prompt.ts         Gia persona, topic modes, nudges, and welcome line
 public/index.html     Parent and judge landing page
 scripts/deploy-cloud-run.sh  One-command Cloud Run deploy
 tests/                Conversation and safety tests

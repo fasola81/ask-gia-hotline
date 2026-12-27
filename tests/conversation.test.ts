@@ -5,37 +5,19 @@ import {
   createSession,
   planTurn,
   presentNewsStory,
+  presentPointer,
   rememberAssistant,
   rememberUser,
-  startMysteryCase,
-  withRoundCheer,
+  startProjectIntro,
+  startProjectStarter,
 } from "../src/conversation.js";
 import { createMockLlm, normalizeGeminiContents } from "../src/llm.js";
 import { FALLBACK_NEWS_STORIES, NEWS_EXHAUSTED_SPOKEN } from "../src/news.js";
-import { buildSystemPrompt, progressSummary, signOff } from "../src/prompt.js";
+import { buildSystemPrompt, signOff } from "../src/prompt.js";
 
 describe("planTurn", () => {
-  it("sends a normal task to the model", () => {
+  it("routes AI news, Did You Know pointers, project planning, and SwiftLearn last", () => {
     const session = createSession("CA1");
-    const plan = planTurn(session, "sorting 1000 photos");
-    assert.equal(plan.type, "llm");
-  });
-
-  it("routes SwiftLearn, Ask a Human First, and AI news intents", () => {
-    const session = createSession("CA1");
-    const about = planTurn(session, "tell me about SwiftLearn");
-    assert.equal(about.type, "speak");
-    if (about.type === "speak") {
-      assert.match(about.text, /49 free online courses/);
-      assert.equal(about.storeInHistory, true);
-    }
-
-    const humanFirst = planTurn(session, "what is the ask a human first rule");
-    assert.equal(humanFirst.type, "speak");
-    if (humanFirst.type === "speak") {
-      assert.match(humanFirst.text, /calculator/);
-      assert.equal(humanFirst.storeInHistory, true);
-    }
 
     assert.deepEqual(planTurn(session, "AI news"), { type: "news", next: false });
     assert.deepEqual(planTurn(session, "next story"), { type: "news", next: true });
@@ -49,62 +31,81 @@ describe("planTurn", () => {
       next: false,
       topic: "safety",
     });
+
+    assert.deepEqual(planTurn(session, "did you know"), { type: "pointer" });
+    assert.deepEqual(planTurn(session, "give me a quick pointer about AI"), { type: "pointer" });
+    assert.deepEqual(planTurn(session, "what is AI"), { type: "pointer" });
+
+    assert.deepEqual(planTurn(session, "I want to plan a project"), { type: "project", starter: false });
+    assert.deepEqual(planTurn(session, "give me a project example"), { type: "project", starter: true });
+
+    const pitch = planTurn(session, "how can I automate email parsing with AI");
+    assert.deepEqual(pitch, {
+      type: "llm",
+      userText: "how can I automate email parsing with AI",
+      nextMode: "project",
+    });
+
+    const humanFirst = planTurn(session, "what is the ask a human first rule");
+    assert.equal(humanFirst.type, "speak");
+    if (humanFirst.type === "speak") {
+      assert.match(humanFirst.text, /calculator/);
+      assert.equal(humanFirst.storeInHistory, true);
+    }
+
+    const about = planTurn(session, "tell me about SwiftLearn");
+    assert.equal(about.type, "speak");
+    if (about.type === "speak") {
+      assert.match(about.text, /49 free online courses/);
+      assert.equal(about.storeInHistory, true);
+    }
   });
 
-  it("routes surprise me to mystery case mode and prioritizes PII over everything", () => {
+  it("prioritizes PII over every topic request and never stores it", () => {
     const session = createSession("CA1");
-    assert.equal(planTurn(session, "surprise me").type, "surprise");
-    assert.equal(planTurn(session, "give me a mystery case").type, "surprise");
-
-    const pii = planTurn(session, "surprise me, my name is Sam");
+    const pii = planTurn(session, "plan a project, my name is Sam");
     assert.equal(pii.type, "speak");
     if (pii.type === "speak") {
-      assert.equal(pii.countsAsRound, false);
       assert.equal(pii.storeInHistory, false);
       assert.match(pii.text, /privacy rule/i);
     }
   });
 
-  it("ends the call on goodbye with task count and verdict breakdown (no badge or rank)", () => {
+  it("ends the call on goodbye with a concise recap of topics covered", () => {
     const session = createSession("CA1");
-    session.rounds = 3;
-    session.verdicts = { ai: 1, human: 1, both: 1 };
+    session.newsReadCount = 2;
+    session.pointersSharedCount = 1;
+    session.discussedProject = true;
     const plan = planTurn(session, "bye");
     assert.equal(plan.type, "speak");
     if (plan.type === "speak") {
       assert.equal(plan.endCall, true);
       assert.equal(plan.storeInHistory, false);
-      assert.match(plan.text, /We explored 3 tasks together/);
-      assert.match(plan.text, /1 for AI, 1 for a human, and 1 for both/);
+      assert.match(plan.text, /2 AI news stories, 1 Did You Know pointer, and an AI project plan/);
       assert.equal(/badge|detective|rank/i.test(plan.text), false);
     }
   });
 });
 
-describe("session memory, news, and game loop", () => {
+describe("session memory, news, pointers, and project coaching", () => {
   it("presents news stories in order, supports natural next phrases, and stops after the 2-week list", () => {
     const session = createSession("CA1");
     const spoken = presentNewsStory(session, FALLBACK_NEWS_STORIES, false);
     assert.equal(session.mode, "news");
+    assert.equal(session.newsReadCount, 1);
     assert.equal(session.activeNewsStory?.sourceName, "USA TODAY");
     assert.match(spoken, /Parents Take a Closer Look at AI Toys/);
 
     assert.equal(planTurn(session, "tell me more").type, "llm");
-    assert.equal(planTurn(session, "hear more about this story").type, "llm");
     assert.deepEqual(planTurn(session, "hear the next one"), { type: "news", next: true });
-    assert.deepEqual(planTurn(session, "the next one"), { type: "news", next: true });
     assert.deepEqual(planTurn(session, "more news"), { type: "news", next: true });
-    assert.deepEqual(planTurn(session, "any more news"), { type: "news", next: true });
     assert.deepEqual(planTurn(session, "what else"), { type: "news", next: true });
 
     const sysPrompt = buildSystemPrompt({
       mode: session.mode,
-      rounds: session.rounds,
-      turnsInCurrentRound: session.turnsInCurrentRound,
       activeNewsStory: session.activeNewsStory,
     });
     assert.match(sysPrompt, /USA TODAY/);
-    assert.match(sysPrompt, /Ask a Human First lens/);
 
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /South Carolina Lawmakers/);
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /Safe Medicines/);
@@ -118,6 +119,51 @@ describe("session memory, news, and game loop", () => {
       /did not find a SwiftLearn news story about dinosaurs/i,
     );
     assert.equal(fresh.mode, "explore");
+  });
+
+  it("handles Did You Know pointers, follow-ups, and next pointer requests", () => {
+    const session = createSession("CA1");
+    const first = presentPointer(session);
+    assert.equal(session.mode, "pointer");
+    assert.equal(session.pointersSharedCount, 1);
+    assert.equal(session.activePointer?.id, first.picked.id);
+    assert.match(first.spoken, /^Did you know\?/);
+
+    assert.equal(planTurn(session, "give me an example").type, "llm");
+    assert.equal(planTurn(session, "tell me more").type, "llm");
+    assert.deepEqual(planTurn(session, "another one"), { type: "pointer" });
+    assert.deepEqual(planTurn(session, "next"), { type: "pointer" });
+
+    const sysPrompt = buildSystemPrompt({
+      mode: session.mode,
+      activePointer: session.activePointer,
+    });
+    assert.match(sysPrompt, /Active "Did You Know\?" AI Pointer/);
+    assert.match(sysPrompt, new RegExp(first.picked.topic));
+
+    const second = presentPointer(session);
+    assert.notEqual(second.picked.id, first.picked.id);
+    assert.equal(session.pointersSharedCount, 2);
+    assert.match(second.spoken, /^Here is another quick AI pointer:/);
+  });
+
+  it("supports project intro, starter email-parsing example, and project coaching prompt", () => {
+    const session = createSession("CA1");
+    const intro = startProjectIntro(session);
+    assert.equal(session.mode, "project");
+    assert.equal(session.discussedProject, true);
+    assert.match(intro, /automating email parsing/);
+
+    // Short affirmative right after intro deals the starter example.
+    assert.deepEqual(planTurn(session, "yes"), { type: "project", starter: true });
+
+    const starter = startProjectStarter(session);
+    assert.equal(starter.picked.id, "email-parsing");
+    assert.match(starter.spoken, /strict JSON fields/);
+
+    const sysPrompt = buildSystemPrompt({ mode: "project" });
+    assert.match(sysPrompt, /deterministic code/);
+    assert.match(sysPrompt, /human-in-the-loop/);
   });
 
   it("normalizes Gemini contents by dropping leading assistant turns and merging consecutive roles", () => {
@@ -136,158 +182,55 @@ describe("session memory, news, and game loop", () => {
     ]);
   });
 
-  it("launches a task challenge and sets Beat 2 ready for keypad or voice vote", () => {
+  it("truncates an interrupted reply and remembers opener freshness", () => {
     const session = createSession("CA1");
-    const { picked, spoken } = startMysteryCase(session);
-    assert.equal(session.mode, "game");
-    assert.equal(session.caseCount, 1);
-    assert.equal(session.activeCase?.id, picked.id);
-    assert.equal(session.turnsInCurrentRound, 1);
-    assert.match(spoken, /Task Challenge number 1/);
-    assert.match(spoken, /Press 1 for AI, 2 for Human, 3 for Both/);
-  });
-
-  it("only increments rounds on verdicts and tracks Beat 1 vs Beat 2", () => {
-    const session = createSession("CA1");
-    session.mode = "game";
-    rememberUser(session, "picking road trip music");
-    rememberAssistant(session, "Is that AI, human, or both?", false);
-    assert.equal(session.rounds, 0);
-    assert.equal(session.turnsInCurrentRound, 1);
-
-    const beat1Prompt = buildSystemPrompt({
-      mode: "game",
-      rounds: 0,
-      turnsInCurrentRound: 0,
-    });
-    assert.match(beat1Prompt, /Beat 1/i);
-
-    const prompt = buildSystemPrompt({
-      mode: session.mode,
-      rounds: session.rounds,
-      turnsInCurrentRound: session.turnsInCurrentRound,
-    });
-    assert.match(prompt, /Beat 2/i);
-
-    rememberUser(session, "both");
-    const cheered = withRoundCheer(session, "I'd say both together.", true);
-    rememberAssistant(session, cheered, true, "both");
-    assert.equal(session.rounds, 1);
-    assert.equal(session.verdicts.both, 1);
-    assert.equal(session.turnsInCurrentRound, 0);
-    assert.equal(session.activeCase, null);
-  });
-
-  it("appends simple round number on round 3 without badge or rank wording", () => {
-    const session = createSession("CA1");
-    session.rounds = 2;
-    const cheered = withRoundCheer(session, "Nice thinking, AI wins!", true);
-    assert.match(cheered, /That's round 3!/);
-    assert.equal(/badge|detective|rank/i.test(cheered), false);
-  });
-
-  it("truncates an interrupted reply and advances game turn when interrupted mid-stream", () => {
-    const session = createSession("CA1");
-    session.mode = "game";
-    rememberUser(session, "writing a birthday card");
-    applyInterrupt(session, "Ooh, a birthday card has");
+    session.mode = "project";
+    rememberUser(session, "automating email parsing");
+    applyInterrupt(session, "For automating email parsing");
     assert.equal(session.history.length, 2);
-    assert.equal(session.history.at(-1)?.content, "Ooh, a birthday card has");
-    assert.equal(session.lastInterruptedUtterance, "Ooh, a birthday card has");
-    assert.equal(session.turnsInCurrentRound, 1);
-  });
+    assert.equal(session.history.at(-1)?.content, "For automating email parsing");
+    assert.equal(session.lastInterruptedUtterance, "For automating email parsing");
 
-  it("handles voice helpers without mutating round state and only auto-deals on yeah in game mode", () => {
-    const session = createSession("CA1");
-    assert.equal(planTurn(session, "what's my score").type, "speak");
-    assert.equal(planTurn(session, "how do I play").type, "speak");
-    assert.equal(planTurn(session, "I don't know").type, "surprise");
-    // In explore mode, "yeah" should stay conversational (llm), not abruptly launch a case.
-    assert.equal(planTurn(session, "yeah").type, "llm");
-
-    const { spoken } = startMysteryCase(session);
-    const repeatPlan = planTurn(session, "repeat that");
-    assert.equal(repeatPlan.type, "speak");
-    if (repeatPlan.type === "speak") {
-      assert.equal(repeatPlan.storeInHistory, false);
-      assert.equal(repeatPlan.text.includes(spoken), true);
-    }
-
-    const hintPlan = planTurn(session, "give me a hint");
-    assert.equal(hintPlan.type, "speak");
-    if (hintPlan.type === "speak") {
-      assert.equal(hintPlan.storeInHistory, false);
-      assert.match(hintPlan.text, /quick clue/i);
-    }
-
-    const pausePlan = planTurn(session, "let me think");
-    assert.equal(pausePlan.type, "speak");
-    if (pausePlan.type === "speak") {
-      assert.equal(pausePlan.storeInHistory, false);
-      assert.match(pausePlan.text, /take your time/i);
-    }
-    assert.equal(session.turnsInCurrentRound, 1);
-    assert.equal(planTurn(session, "skip").type, "skip");
-    assert.equal(planTurn(session, "yes").type, "llm");
-
-    // Finish the round so we're between rounds in game mode -> "yeah" deals next case.
-    rememberAssistant(session, "Both wins!", true, "both");
-    assert.equal(planTurn(session, "yeah").type, "surprise");
-  });
-
-  it("varies Task Challenge intros and tracks recentOpeners in buildSystemPrompt", () => {
-    const session = createSession("CA1");
-    const first = startMysteryCase(session);
-    assert.match(first.spoken, /Task Challenge number 1/);
-    assert.match(first.spoken, /Press 1 for AI, 2 for Human, 3 for Both/);
-
-    const second = startMysteryCase(session, { swapped: true });
-    assert.match(second.spoken, /No problem, fresh case!/);
-    assert.match(second.spoken, /number 2/);
-
-    rememberAssistant(session, "Spot on, AI shines at sorting!", true, "ai");
-    rememberAssistant(session, "Brilliant thinking, humans bring kindness!", true, "human");
-    assert.deepEqual(session.recentOpeners, ["Spot on", "Brilliant thinking"]);
+    rememberAssistant(session, "Great point, start with a fixed JSON schema.");
+    rememberAssistant(session, "Smart move, strip private fields first.");
+    assert.deepEqual(session.recentOpeners, ["Great point", "Smart move"]);
 
     const prompt = buildSystemPrompt({
-      mode: "game",
-      rounds: session.rounds,
-      turnsInCurrentRound: 0,
+      mode: "project",
       recentOpeners: session.recentOpeners,
     });
-    assert.match(prompt, /avoid starting with "Spot on" or "Brilliant thinking"/);
+    assert.match(prompt, /avoid starting with "Great point" or "Smart move"/);
   });
 
-  it("formats progressSummary and signOff cleanly across task counts", () => {
-    assert.match(progressSummary(0), /have not explored any AI or Human tasks yet/i);
-    assert.match(progressSummary(1, { ai: 1, human: 0, both: 0 }), /explored 1 task so far/i);
-    assert.match(progressSummary(3, { ai: 1, human: 1, both: 1 }), /explored 3 tasks so far/i);
-    assert.equal(/badge|detective|rank/i.test(progressSummary(3, { ai: 1, human: 1, both: 1 })), false);
-    assert.match(signOff(0), /Thanks for calling Ask Gia from SwiftLearn dot A I/);
-    assert.match(signOff(1), /We explored 1 task together/);
+  it("formats signOff cleanly across combinations", () => {
+    assert.match(signOff(), /Thanks for calling Ask Gia!/);
     assert.match(
-      signOff(3, { ai: 1, human: 1, both: 1 }),
-      /We explored 3 tasks together.*1 for AI, 1 for a human, and 1 for both/,
+      signOff({ newsCount: 1, pointerCount: 0, discussedProject: false }),
+      /Today we covered 1 AI news story\./,
+    );
+    assert.match(
+      signOff({ newsCount: 0, pointerCount: 2, discussedProject: true }),
+      /Today we covered 2 Did You Know pointers and an AI project plan\./,
     );
   });
 });
 
 describe("mock Gia", () => {
-  it("answers the birthday-card job with both together and round tag", async () => {
+  it("answers email parsing prompts practically with zero round tags", async () => {
     const llm = createMockLlm();
-    const history = [{ role: "user" as const, content: "writing a birthday card for grandma" }];
+    const history = [{ role: "user" as const, content: "how can I automate email parsing with AI" }];
     let text = "";
     for await (const chunk of llm.streamReply(history, new AbortController().signal)) {
       text += chunk;
     }
-    assert.match(text, /both together/i);
-    assert.match(text, /\[ROUND:BOTH\]/);
+    assert.match(text, /JSON fields/i);
+    assert.equal(text.includes("[ROUND"), false);
   });
 
   it("stops streaming when the caller interrupts", async () => {
     const llm = createMockLlm();
     const controller = new AbortController();
-    const history = [{ role: "user" as const, content: "sorting 1000 photos" }];
+    const history = [{ role: "user" as const, content: "how can I automate email parsing" }];
     let chunks = 0;
     try {
       for await (const chunk of llm.streamReply(history, controller.signal)) {

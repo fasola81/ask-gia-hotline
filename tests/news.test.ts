@@ -98,6 +98,58 @@ describe("createNewsProvider", () => {
     assert.equal(second[0]?.title, "Fresh Headline");
   });
 
+  it("serves stale cache immediately while refreshing in the background", async () => {
+    let calls = 0;
+    let releaseRefresh: () => void = () => {};
+    const provider = createNewsProvider({
+      url: "https://example.test/api/ai-news",
+      ttlMs: 10,
+      fetcher: async () => {
+        calls += 1;
+        const current = calls;
+        if (current === 2) {
+          await new Promise<void>((resolve) => {
+            releaseRefresh = resolve;
+          });
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              date: "2026-12-26",
+              stories: [
+                {
+                  title: current === 1 ? "Initial Headline" : "Refreshed Headline",
+                  summary: "Details.",
+                  whyItMatters: "Big takeaway.",
+                  sourceName: "Tech Source",
+                  tag: "Education",
+                },
+              ],
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+
+    const initial = await provider.getStories();
+    assert.equal(initial[0]?.title, "Initial Headline");
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const start = Date.now();
+    const stale = await provider.getStories();
+    const elapsedMs = Date.now() - start;
+    assert.equal(stale[0]?.title, "Initial Headline");
+    assert.equal(elapsedMs < 50, true, `expected immediate stale return, took ${elapsedMs}ms`);
+    assert.equal(calls, 2);
+
+    releaseRefresh();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const refreshed = await provider.getStories();
+    assert.equal(refreshed[0]?.title, "Refreshed Headline");
+  });
+
   it("falls back to curated SwiftLearn stories when fetch fails", async () => {
     const provider = createNewsProvider({
       url: "https://example.test/down",

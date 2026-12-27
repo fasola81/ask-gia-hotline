@@ -6,7 +6,7 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Let's keep our conversation friendly and safe! Ask about SwiftLearn, AI news, or a task for AI or Human.";
+  "Let's keep our conversation friendly and safe! Ask for AI news, a quick Did You Know pointer, or help planning an AI project.";
 
 const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 
@@ -16,42 +16,32 @@ const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
     test: /tell me more|more about that|what did it say/i,
     reply:
-      "That report highlights why verifying sources and keeping people in the loop matters when using AI. Want to hear the next story or try a task challenge?",
+      "That update shows why grounding AI in trusted sources and keeping a human check in the loop makes a big difference. Want the next story, a Did You Know pointer, or to plan an AI project?",
   },
   {
-    test: /birthday card|card for grandma|write a card/i,
+    test: /email parsing|parse emails?/i,
     reply:
-      "Ooh, a birthday card needs real heart, so AI can spark rhymes while you add the love! I'd say both together! [ROUND:BOTH]",
+      "For automating email parsing, let regular code fetch the message and strip signatures, then ask AI to extract strict JSON fields like order number, sender intent, and due date. Where do those emails arrive right now?",
   },
   {
-    test: /1,?000 photos|thousand photos|sort(ing)? .*photos/i,
+    test: /gmail|outlook|shared inbox|order confirmation/i,
     reply:
-      "Sorting a thousand photos is fast repeating work, so AI can group them in a flash! I'd say AI for that one! [ROUND:AI]",
+      "Awesome, poll the inbox with an API webhook, strip private contact info first, and send only the body text to the model with a fixed JSON schema and a quick human queue for low-confidence items. Where do you want the parsed data saved?",
   },
   {
-    test: /friend is sad|friend.*sad|check if a friend/i,
+    test: /meeting notes|action items|transcript/i,
     reply:
-      "Knowing if a friend is sad takes real care and kindness, so a human should handle that! [ROUND:HUMAN]",
+      "For meeting notes, let code pull the transcript and push tasks to your tracker while AI extracts only decisions, owners, and due dates. Do you record meetings in a specific tool already?",
   },
   {
-    test: /homework|math problem/i,
+    test: /support ticket|triage|receipt/i,
     reply:
-      "AI can give a helpful hint while you still do the thinking, so I'd say both together! [ROUND:BOTH]",
+      "Use AI only for the fuzzy reading step into strict JSON fields, then let ordinary code validate the result and route edge cases to a person. What input format are you starting with?",
   },
   {
-    test: /^\s*(?:i pick\s+)?(both|both together)\b/i,
+    test: /give me an example|example/i,
     reply:
-      "Nice thinking, both together lets AI handle the speedy part while you add the heart! [ROUND:BOTH]",
-  },
-  {
-    test: /^\s*(?:i pick\s+)?(ai|the ai|robot|computer)\b/i,
-    reply:
-      "Ooh, great guess, AI shines at fast repeating jobs like sorting and spotting patterns! [ROUND:AI]",
-  },
-  {
-    test: /^\s*(?:i pick\s+)?(human|a human|person|people|me)\b/i,
-    reply:
-      "Great thinking, humans shine whenever feelings, kindness, or real promises matter most! [ROUND:HUMAN]",
+      "Imagine an order email arriving in a shared inbox: AI reads the messy text and outputs JSON with order ID and item count, while regular code validates the ID and updates your database. What project would you like to map out next?",
   },
 ];
 
@@ -62,7 +52,7 @@ export function createMockLlm(): LlmClient {
       const matched = MOCK_RULES.find((rule) => rule.test.test(lastUser));
       const reply =
         matched?.reply ??
-        "Ooh, good one! Could AI help with the fast part, and should a person handle the caring part? What's your guess: AI, human, or both?";
+        "Great question! A helpful habit is letting regular code handle exact rules and APIs while AI handles messy language with a human check at the end. What would you like to explore next?";
       for (const token of tokenize(reply)) {
         if (signal.aborted) {
           return;

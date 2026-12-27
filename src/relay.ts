@@ -4,25 +4,32 @@ import {
   createSession,
   planTurn,
   presentNewsStory,
+  presentPointer,
   rememberAssistant,
   rememberEducationalTurn,
   rememberUser,
-  startMysteryCase,
-  withRoundCheer,
+  startProjectIntro,
+  startProjectStarter,
   type SessionState,
 } from "./conversation.js";
 import type { LlmClient } from "./llm.js";
 import { createStaticNewsProvider, type NewsProvider } from "./news.js";
 import {
   ABOUT_SWIFTLEARN_SPOKEN,
-  ASK_HUMAN_FIRST_SPOKEN,
   buildSystemPrompt,
+  HELP_SPOKEN,
   MAX_CALL_WRAP_UP_PREFIX,
+  PROJECT_INTRO_SPOKEN,
   SILENCE_NUDGE_1,
   signOff,
   WELCOME_GREETING,
 } from "./prompt.js";
-import { createSpokenStreamFilter, formatForTts } from "./safety.js";
+import {
+  createSpeechChunker,
+  createSpokenStreamFilter,
+  formatForTts,
+  splitIntoSpokenChunks,
+} from "./safety.js";
 
 type RelaySocket = WebSocket & { callSid?: string };
 
@@ -34,21 +41,9 @@ export type RelayOptions = {
   news?: NewsProvider;
 };
 
-const DEFAULT_GREETING_DELAY_MS = 500;
+const DEFAULT_GREETING_DELAY_MS = 700;
 const DEFAULT_SILENCE_NUDGE_MS = 20_000;
 const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
-
-const DTMF_VOTES: Record<string, string> = {
-  "1": "I pick AI",
-  "2": "I pick human",
-  "3": "I pick both together",
-};
-
-const DTMF_NO_ACTIVE_CASE =
-  "Nice keypad move! Press 0 for a task challenge first, then 1 for AI, 2 for Human, or 3 for Both. Or press 4 for live AI news!";
-
-const DTMF_HELP =
-  "Keypad guide: 4 for AI news, 5 for SwiftLearn, 6 for Ask a Human First, 0 for a task challenge, 1 to 3 to vote, or 9 to wrap up!";
 
 const sessions = new Map<string, SessionState>();
 const aborters = new Map<string, AbortController>();
@@ -125,6 +120,8 @@ async function handleMessage(
     const session = createSession(callSid);
     sessions.set(callSid, session);
     console.log("relay setup");
+    // Proactively warm the news cache before the caller finishes hearing the greeting.
+    void opts.news.getStories().catch(() => {});
     startMaxCallTimer(socket, session, opts);
     scheduleWelcomeGreeting(socket, session, opts);
     return;
@@ -159,18 +156,11 @@ async function handleMessage(
     console.log(`relay dtmf digit=${/^[0-9#*]$/.test(digit) ? digit : "other"}`);
     if (digit === "9") {
       abortTurn(callSid);
-      speak(socket, signOff(session.rounds, session.verdicts), true);
+      speak(socket, signOff(currentSummary(session)), true);
       endSession(socket, callSid, "caller-dtmf-goodbye");
       return;
     }
-    if (digit === "0") {
-      abortTurn(callSid);
-      const { spoken } = startMysteryCase(session);
-      speak(socket, spoken, true);
-      scheduleSilenceNudge(socket, session, spoken, opts);
-      return;
-    }
-    if (digit === "4") {
+    if (digit === "1") {
       abortTurn(callSid);
       const stories = await opts.news.getStories();
       if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
@@ -181,34 +171,35 @@ async function handleMessage(
       scheduleSilenceNudge(socket, session, spoken, opts);
       return;
     }
-    if (digit === "5") {
+    if (digit === "2") {
+      abortTurn(callSid);
+      const { spoken } = presentPointer(session);
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts);
+      return;
+    }
+    if (digit === "3") {
+      abortTurn(callSid);
+      const spoken =
+        session.mode === "project" && session.lastAssistantFull === PROJECT_INTRO_SPOKEN
+          ? startProjectStarter(session).spoken
+          : session.mode === "project"
+            ? startProjectStarter(session).spoken
+            : startProjectIntro(session);
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts);
+      return;
+    }
+    if (digit === "4") {
       abortTurn(callSid);
       rememberEducationalTurn(session, "Tell me about SwiftLearn.ai.", ABOUT_SWIFTLEARN_SPOKEN);
       speak(socket, ABOUT_SWIFTLEARN_SPOKEN, true);
       scheduleSilenceNudge(socket, session, ABOUT_SWIFTLEARN_SPOKEN, opts);
       return;
     }
-    if (digit === "6") {
-      abortTurn(callSid);
-      rememberEducationalTurn(session, "What is the Ask a Human First rule?", ASK_HUMAN_FIRST_SPOKEN);
-      speak(socket, ASK_HUMAN_FIRST_SPOKEN, true);
-      scheduleSilenceNudge(socket, session, ASK_HUMAN_FIRST_SPOKEN, opts);
-      return;
-    }
-    const voteText = DTMF_VOTES[digit];
-    if (voteText) {
-      if (session.activeCase || session.turnsInCurrentRound > 0) {
-        await handlePrompt(socket, llm, opts, session, voteText);
-      } else {
-        abortTurn(callSid);
-        speak(socket, DTMF_NO_ACTIVE_CASE, true);
-        scheduleSilenceNudge(socket, session, DTMF_NO_ACTIVE_CASE, opts);
-      }
-      return;
-    }
     abortTurn(callSid);
-    speak(socket, DTMF_HELP, true);
-    scheduleSilenceNudge(socket, session, DTMF_HELP, opts);
+    speak(socket, HELP_SPOKEN, true);
+    scheduleSilenceNudge(socket, session, HELP_SPOKEN, opts);
     return;
   }
 
@@ -243,20 +234,6 @@ async function handlePrompt(
   const wordCount = voicePrompt.trim().split(/\s+/).filter(Boolean).length;
   console.log(`relay prompt plan=${plan.type} mode=${session.mode} words=${wordCount}`);
 
-  if (plan.type === "surprise") {
-    const { spoken } = startMysteryCase(session);
-    speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
-    return;
-  }
-
-  if (plan.type === "skip") {
-    const { spoken } = startMysteryCase(session, { swapped: true });
-    speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
-    return;
-  }
-
   if (plan.type === "news") {
     const stories = await opts.news.getStories();
     if (!isCurrentTurn(session.callSid, mySeq) || sessions.get(session.callSid) !== session) {
@@ -268,19 +245,31 @@ async function handlePrompt(
     return;
   }
 
+  if (plan.type === "pointer") {
+    const { spoken } = presentPointer(session);
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
+
+  if (plan.type === "project") {
+    const spoken = plan.starter ? startProjectStarter(session).spoken : startProjectIntro(session);
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
+
   if (plan.type === "speak") {
     if (plan.storeInHistory) {
       if (plan.nextMode === "explore") {
         rememberEducationalTurn(session, voicePrompt, plan.text);
       } else {
         rememberUser(session, voicePrompt);
-        rememberAssistant(session, plan.text, plan.countsAsRound);
+        rememberAssistant(session, plan.text);
       }
-      speak(socket, plan.text, true);
-    } else {
-      // Never store PII, unsafe inputs, or canned redirects in session history.
-      speak(socket, plan.text, true);
     }
+    // Never store PII, unsafe inputs, or canned redirects in session history.
+    speak(socket, plan.text, true);
     if (plan.endCall) {
       endSession(socket, session.callSid, "caller-goodbye");
     } else {
@@ -289,20 +278,24 @@ async function handlePrompt(
     return;
   }
 
+  if (plan.nextMode === "project") {
+    session.mode = "project";
+    session.discussedProject = true;
+    session.activeNewsStory = null;
+    session.activePointer = null;
+  }
+
   rememberUser(session, plan.userText);
   const controller = new AbortController();
   aborters.set(session.callSid, controller);
   session.speaking = true;
 
   const filter = createSpokenStreamFilter();
+  const chunker = createSpeechChunker();
   const systemPrompt = buildSystemPrompt({
     mode: session.mode,
-    rounds: session.rounds,
-    turnsInCurrentRound: session.turnsInCurrentRound,
-    activeCasePrompt: session.activeCase?.prompt,
-    activeCaseExpected: session.activeCase?.expected,
-    activeCaseWhy: session.activeCase?.why,
     activeNewsStory: session.activeNewsStory,
+    activePointer: session.activePointer,
     lastInterruptedUtterance: session.lastInterruptedUtterance || undefined,
     recentOpeners: session.recentOpeners,
   });
@@ -318,11 +311,13 @@ async function handlePrompt(
       }
       const cleaned = filter.push(chunk);
       if (cleaned) {
-        if (firstTokenMs === null) {
-          firstTokenMs = Date.now() - llmStartMs;
+        for (const phrase of chunker.push(cleaned)) {
+          if (firstTokenMs === null) {
+            firstTokenMs = Date.now() - llmStartMs;
+          }
+          assembled += phrase;
+          sendText(socket, phrase, false);
         }
-        assembled += cleaned;
-        sendText(socket, cleaned, false);
       }
     }
   } catch (error) {
@@ -343,10 +338,25 @@ async function handlePrompt(
     return;
   }
 
-  const flushed = filter.flush();
-  if (!failed && flushed.text) {
-    assembled += flushed.text;
-    sendText(socket, flushed.text, false);
+  if (!failed) {
+    const flushed = filter.flush();
+    if (flushed.text) {
+      for (const phrase of chunker.push(flushed.text)) {
+        if (firstTokenMs === null) {
+          firstTokenMs = Date.now() - llmStartMs;
+        }
+        assembled += phrase;
+        sendText(socket, phrase, false);
+      }
+    }
+    const tail = chunker.flush();
+    if (tail) {
+      if (firstTokenMs === null) {
+        firstTokenMs = Date.now() - llmStartMs;
+      }
+      assembled += tail;
+      sendText(socket, tail, false);
+    }
   }
 
   const trimmed = assembled.trim();
@@ -354,7 +364,6 @@ async function handlePrompt(
     const fallback = rememberAssistant(
       session,
       "Hmm, my thinking cap slipped. Try asking that one more time.",
-      false,
     );
     speak(socket, fallback, true);
     session.speaking = false;
@@ -362,50 +371,20 @@ async function handlePrompt(
     return;
   }
 
-  const guessPrompt = isGuessPromptQuestion(trimmed);
-  const mentionsRound = /\bround\s+\d+\b/i.test(trimmed);
-  let effectiveVerdict = failed ? null : flushed.verdict;
-  let countsAsRound = false;
-
-  if (!failed) {
-    if (session.mode === "news") {
-      // Never count educational news Q&A as a game round unless the LLM explicitly closed a task verdict.
-      countsAsRound = effectiveVerdict !== null && !guessPrompt;
-    } else if (session.mode === "explore") {
-      if (effectiveVerdict !== null && !guessPrompt) {
-        countsAsRound = true;
-      } else if (guessPrompt) {
-        session.mode = "game";
-        countsAsRound = false;
-      }
-    } else if (session.turnsInCurrentRound === 0 && guessPrompt) {
-      effectiveVerdict = null;
-      countsAsRound = false;
-    } else {
-      if (effectiveVerdict === null && (session.turnsInCurrentRound >= 1 || mentionsRound) && !guessPrompt) {
-        effectiveVerdict = inferVerdict(trimmed, plan.userText);
-      }
-      countsAsRound =
-        effectiveVerdict !== null ||
-        ((session.turnsInCurrentRound >= 1 || mentionsRound) && !guessPrompt);
-    }
-  }
-
-  const cheered = withRoundCheer(session, trimmed, countsAsRound);
-  if (cheered !== trimmed) {
-    const suffix =
-      cheered.startsWith(trimmed)
-        ? cheered.slice(trimmed.length).trimStart()
-        : `That's round ${session.rounds + 1}!`;
-    sendText(socket, /\s$/.test(assembled) ? suffix : ` ${suffix}`, false);
-  }
-
-  rememberAssistant(session, cheered, countsAsRound, effectiveVerdict ?? undefined);
+  rememberAssistant(session, trimmed);
   const totalMs = Date.now() - llmStartMs;
-  console.log(`relay llm firstTokenMs=${firstTokenMs ?? totalMs} totalMs=${totalMs} rounds=${session.rounds}`);
+  console.log(`relay llm firstTokenMs=${firstTokenMs ?? totalMs} totalMs=${totalMs} mode=${session.mode}`);
   sendText(socket, "", true);
   session.speaking = false;
-  scheduleSilenceNudge(socket, session, cheered, opts);
+  scheduleSilenceNudge(socket, session, trimmed, opts);
+}
+
+function currentSummary(session: SessionState) {
+  return {
+    newsCount: session.newsReadCount,
+    pointerCount: session.pointersSharedCount,
+    discussedProject: session.discussedProject,
+  };
 }
 
 function startMaxCallTimer(
@@ -423,7 +402,7 @@ function startMaxCallTimer(
     }
     clearSilenceTimer(session.callSid);
     abortTurn(session.callSid);
-    const wrapUp = `${MAX_CALL_WRAP_UP_PREFIX} ${signOff(session.rounds, session.verdicts)}`;
+    const wrapUp = `${MAX_CALL_WRAP_UP_PREFIX} ${signOff(currentSummary(session))}`;
     speak(socket, wrapUp, true);
     endSession(socket, session.callSid, "max-call-duration");
   }, opts.maxCallDurationMs);
@@ -512,50 +491,19 @@ function cleanupCall(callSid: string): void {
   turnSeqs.delete(callSid);
 }
 
-function isGuessPromptQuestion(text: string): boolean {
-  if (!text.trim().endsWith("?")) {
-    return false;
-  }
-  if (/\bround\s+\d+\b/i.test(text)) {
-    return false;
-  }
-  return /\b(?:ai|human|both|could an ai|do you think|your guess)\b/i.test(text);
-}
-
-function inferVerdict(spoken: string, userText: string): "ai" | "human" | "both" | null {
-  if (
-    /\bboth together\b|\bjob for both\b|\bsay both\b|\bboth is\b|\bboth are\b|\bteamwork\b|\b(?:ai|an ai) can .{0,60}\b(?:and|but)\b.{0,40}\b(?:you|human|person)\b/i.test(
-      spoken,
-    )
-  ) {
-    return "both";
-  }
-  if (/\bjob for ai\b|\bsay ai\b|\b(?:an )?ai (?:can|is (?:great|awesome|fantastic|perfect|best))\b/i.test(spoken)) {
-    return "ai";
-  }
-  if (
-    /\bjob for a human\b|\bfor humans\b|\bsay human\b|\ba (?:human|person) should\b|\bhumans? (?:are|is) (?:best|better|great)\b/i.test(
-      spoken,
-    )
-  ) {
-    return "human";
-  }
-  if (/\b(?:spot on|nailed it|nice thinking|great thinking|exactly|you got it|totally right|yes)\b/i.test(spoken)) {
-    if (/\bboth\b/i.test(userText)) {
-      return "both";
-    }
-    if (/\bai\b/i.test(userText)) {
-      return "ai";
-    }
-    if (/\b(?:human|person)\b/i.test(userText)) {
-      return "human";
-    }
-  }
-  return null;
-}
-
 function speak(socket: RelaySocket, text: string, last: boolean): void {
-  sendText(socket, text, last);
+  if (!last) {
+    sendText(socket, text, false);
+    return;
+  }
+  const chunks = splitIntoSpokenChunks(text);
+  if (chunks.length <= 1) {
+    sendText(socket, text, true);
+    return;
+  }
+  for (let i = 0; i < chunks.length; i += 1) {
+    sendText(socket, chunks[i]!, i === chunks.length - 1);
+  }
 }
 
 function sendText(socket: RelaySocket, token: string, last: boolean): void {

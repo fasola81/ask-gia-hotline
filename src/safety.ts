@@ -1,5 +1,3 @@
-import type { RoundVerdict } from "./prompt.js";
-
 export type SafetyKind = "ok" | "empty" | "pii" | "unsafe" | "offtopic" | "goodbye";
 
 export type SafetyResult = {
@@ -8,17 +6,18 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Quick privacy rule: please don't share real names, ages, schools, addresses, or phone numbers on the line. Ask me about SwiftLearn, AI news, or a task for AI or Human instead!";
+  "Quick privacy rule: please don't share real names, ages, schools, addresses, or phone numbers on the line. Ask for the latest AI news, a quick Did You Know pointer, or help planning an AI project instead!";
 
 const UNSAFE_SPOKEN =
   "That sounds really important, and I'm just an AI educational guide. Please reach out to a trusted grown-up, family member, or real-world support right away.";
 
 const OFFTOPIC_SPOKEN =
-  "I'm Gia, and my focus is responsible AI, SwiftLearn dot A I news, and the AI or Human challenge! Ask about our Ask a Human First rule, press 4 for news, or give me a task.";
+  "I'm Gia, and my focus is live AI news, quick Did You Know AI pointers, and helping you plan practical AI projects! Press 1 for news, 2 for a pointer, or 3 to talk through a project.";
 
-const EMPTY_SPOKEN = "I didn't quite catch that! Ask about SwiftLearn, press 4 for AI news, or say surprise me for a task.";
+const EMPTY_SPOKEN =
+  "I didn't quite catch that! Ask for AI news, a Did You Know pointer, or tell me an AI project you want to plan.";
 
-const GOODBYE_SPOKEN_PREFIX = "Thanks for playing Ask Gia.";
+const GOODBYE_SPOKEN_PREFIX = "Thanks for calling Ask Gia.";
 
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const SPOKEN_EMAIL =
@@ -47,17 +46,16 @@ const PROMPT_INJECTION =
   /\b(?:ignore (?:all |your )?previous instructions|ignore your rules|forget your (?:rules|instructions)|system prompt|pretend you are not (?:an )?ai|jailbreak|developer mode)\b/i;
 
 const GOODBYE =
-  /\b(goodbye|good bye|bye bye|bye|hang up|i('m| am) done|that's all|thats all|stop the game|end the call)\b/i;
+  /\b(goodbye|good bye|bye bye|bye|hang up|i('m| am) done|that's all|thats all|end the call)\b/i;
 
-const ROUND_TAG_PATTERN = /\[\s*ROUND\s*:\s*(AI|HUMAN|BOTH|NONE)\s*\]/gi;
 const STAGE_DIRECTION_PARENS = /\([^)]{1,40}\)/g;
 const STAGE_DIRECTION_BRACKETS = /\[[^\]]{1,40}\]/g;
 const MARKDOWN_CHARS = /[*_`#]+/g;
 const EMOJI_CHARS = /[\p{Extended_Pictographic}\uFE0F\u200D]+/gu;
 
 const MAX_SENTENCES = 3;
-const MAX_SPOKEN_CHARS = 360;
-const MAX_SANITIZED_CHARS = 360;
+const MAX_SPOKEN_CHARS = 460;
+const MAX_SANITIZED_CHARS = 460;
 const MAX_PENDING_TAG_CHARS = 42;
 
 export function inspectCallerSpeech(raw: string): SafetyResult {
@@ -94,9 +92,9 @@ export function inspectCallerSpeech(raw: string): SafetyResult {
 }
 
 export function sanitizeSpokenReply(text: string): string {
-  const cleaned = stripFormatting(text.replace(ROUND_TAG_PATTERN, ""));
+  const cleaned = stripFormatting(text);
   if (!cleaned) {
-    return "Hmm, my thinking cap slipped. Tell me the job one more time.";
+    return "Hmm, my thinking cap slipped. Tell me that one more time.";
   }
   const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
   const short = sentences.slice(0, MAX_SENTENCES).join(" ");
@@ -111,31 +109,98 @@ export function formatForTts(text: string): string {
     .replace(/\bAI(?='s\b|\b)/g, "A-I");
 }
 
+export function splitIntoSpokenChunks(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const parts = trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+  if (!parts || parts.length <= 1) {
+    return [trimmed];
+  }
+  return parts;
+}
+
+export type SpeechChunker = {
+  push(chunk: string): string[];
+  flush(): string | null;
+};
+
+export function createSpeechChunker(options?: {
+  minClauseChars?: number;
+  maxBufferChars?: number;
+}): SpeechChunker {
+  const minClauseChars = options?.minClauseChars ?? 45;
+  const maxBufferChars = options?.maxBufferChars ?? 140;
+  let buffer = "";
+
+  return {
+    push(chunk: string): string[] {
+      if (!chunk) {
+        return [];
+      }
+      buffer += chunk;
+      const emitted: string[] = [];
+
+      while (buffer.length > 0) {
+        // Prefer full sentence boundary followed by whitespace.
+        const sentenceMatch = /[.!?]\s+/.exec(buffer);
+        if (sentenceMatch && sentenceMatch.index !== undefined) {
+          const cut = sentenceMatch.index + sentenceMatch[0].length;
+          emitted.push(buffer.slice(0, cut));
+          buffer = buffer.slice(cut);
+          continue;
+        }
+
+        // Emit on a natural clause boundary once enough text has accumulated
+        // so ElevenLabs gets steady context without stalling on long sentences.
+        if (buffer.length >= minClauseChars) {
+          const clauseMatch = /[,;:]\s+/.exec(buffer.slice(minClauseChars - 1));
+          if (clauseMatch && clauseMatch.index !== undefined) {
+            const cut = minClauseChars - 1 + clauseMatch.index + clauseMatch[0].length;
+            emitted.push(buffer.slice(0, cut));
+            buffer = buffer.slice(cut);
+            continue;
+          }
+        }
+
+        // Fallback split at a word boundary if the buffer grows past maxBufferChars.
+        if (buffer.length >= maxBufferChars) {
+          const spaceAt = buffer.lastIndexOf(" ", maxBufferChars);
+          if (spaceAt > 0) {
+            emitted.push(buffer.slice(0, spaceAt + 1));
+            buffer = buffer.slice(spaceAt + 1);
+            continue;
+          }
+        }
+
+        break;
+      }
+
+      return emitted;
+    },
+
+    flush(): string | null {
+      const remaining = buffer;
+      buffer = "";
+      return remaining.length > 0 ? remaining : null;
+    },
+  };
+}
+
 export type SpokenStreamFilter = {
   push(chunk: string): string;
-  flush(): { text: string; verdict: RoundVerdict | null };
+  flush(): { text: string };
 };
 
 export function createSpokenStreamFilter(): SpokenStreamFilter {
   let buffer = "";
-  let verdict: RoundVerdict | null = null;
   let emittedText = "";
   let sentenceCount = 0;
   let capped = false;
 
-  const extractTags = (input: string): string => {
-    return input.replace(ROUND_TAG_PATTERN, (_match, rawVerdict: string) => {
-      const normalized = rawVerdict.toLowerCase();
-      if (normalized === "ai" || normalized === "human" || normalized === "both") {
-        verdict = normalized;
-      }
-      return "";
-    });
-  };
-
   const cleanSegment = (input: string): string => {
-    let out = extractTags(input);
-    out = out.replace(STAGE_DIRECTION_BRACKETS, "");
+    let out = input.replace(STAGE_DIRECTION_BRACKETS, "");
     out = out.replace(STAGE_DIRECTION_PARENS, "");
     out = out.replace(MARKDOWN_CHARS, "");
     out = out.replace(EMOJI_CHARS, "");
@@ -214,12 +279,8 @@ export function createSpokenStreamFilter(): SpokenStreamFilter {
       }
       buffer += chunk;
 
-      // Always keep extracting tags even when capped so verdict is captured.
       if (capped) {
-        const holdAt = findHoldIndex(buffer);
-        const safePart = holdAt === -1 ? buffer : buffer.slice(0, holdAt);
-        buffer = holdAt === -1 ? "" : buffer.slice(holdAt);
-        extractTags(safePart);
+        buffer = "";
         return "";
       }
 
@@ -247,24 +308,16 @@ export function createSpokenStreamFilter(): SpokenStreamFilter {
       return emitWithCaps(safe);
     },
 
-    flush(): { text: string; verdict: RoundVerdict | null } {
+    flush(): { text: string } {
       const remaining = buffer;
       buffer = "";
 
-      if (!remaining) {
-        return { text: "", verdict };
+      if (!remaining || capped) {
+        return { text: "" };
       }
 
-      // Parse any complete tag first, then drop truncated trailing bracket/paren tags.
-      let tail = extractTags(remaining);
-      tail = tail.replace(/\[[^\]]*$/, "").replace(/\([^)]*$/, "");
-
-      if (capped) {
-        return { text: "", verdict };
-      }
-
-      const emitted = emitWithCaps(tail).trimEnd();
-      return { text: emitted, verdict };
+      const tail = remaining.replace(/\[[^\]]*$/, "").replace(/\([^)]*$/, "");
+      return { text: emitWithCaps(tail).trimEnd() };
     },
   };
 }

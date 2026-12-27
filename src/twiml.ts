@@ -21,13 +21,14 @@ export function buildVoiceTwiml(config: AppConfig): string {
     voice: config.ttsVoice,
     ttsTextNormalization: "auto",
     transcriptionProvider: "Deepgram",
+    backgroundnoisereduction: "true",
     interruptible: "any",
     interruptSensitivity: "low",
     echoPromptFiltering: false,
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
-    hints: "Gia, SwiftLearn, Ask a Human First, responsible AI, AI news, latest news, next story, tell me more, courses, classes, verify, AI, human, both, both together, AI or human, surprise me, mystery case, hint, repeat, score, skip, birthday card, photos, friend, sad, homework, goodbye",
+    hints: "Gia, SwiftLearn, AI news, latest news, next story, tell me more, did you know, pointer, what is AI, AI fact, project, build a project, plan a project, automate, email parsing, workflow, Gmail, webhook, JSON, Ask a Human First, repeat, help, goodbye",
   });
   return response.toString();
 }
