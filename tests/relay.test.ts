@@ -209,17 +209,16 @@ describe("ConversationRelay websocket", () => {
     await close();
   });
 
-  it("sends a silence nudge after inactivity and cancels it when the caller replies", async () => {
+  it("sends the welcome greeting over WebSocket after setup settles", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
-      welcomeGraceMs: 10,
-      silenceNudgeMs: 40,
-      estimateSpeechMs: () => 0,
+      greetingDelayMs: 20,
+      silenceNudgeMs: 500,
     });
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const nudgePromise = new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("timed out waiting for nudge")), 1500);
+    const greeting = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timed out waiting for greeting")), 1500);
       socket.on("message", (raw) => {
         const msg = JSON.parse(raw.toString()) as RelayMsg;
         if (msg.type === "text" && msg.last) {
@@ -227,10 +226,43 @@ describe("ConversationRelay websocket", () => {
           resolve(msg.token ?? "");
         }
       });
+      socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_GREET" }));
     });
 
-    socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
-    const nudge = await nudgePromise;
+    assert.match(greeting, /^Hello there! I'm Gia/);
+    assert.match(greeting, /computer helper, not a person/);
+    assert.match(greeting, /Secret-agent rule/);
+
+    socket.close();
+    await close();
+  });
+
+  it("sends a silence nudge after inactivity following the greeting", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      greetingDelayMs: 5,
+      silenceNudgeMs: 40,
+      estimateSpeechMs: () => 0,
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const seen: string[] = [];
+    const nudge = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timed out waiting for nudge")), 1500);
+      socket.on("message", (raw) => {
+        const msg = JSON.parse(raw.toString()) as RelayMsg;
+        if (msg.type === "text" && msg.last) {
+          seen.push(msg.token ?? "");
+          if (seen.length === 2) {
+            clearTimeout(timer);
+            resolve(seen[1] ?? "");
+          }
+        }
+      });
+      socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
+    });
+
+    assert.match(seen[0] ?? "", /^Hello there! I'm Gia/);
     assert.match(nudge, /Still thinking\?.*surprise me/i);
 
     socket.close();
@@ -239,7 +271,7 @@ describe("ConversationRelay websocket", () => {
 
   it("wraps up gracefully when maxCallDurationMs fires", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
-      welcomeGraceMs: 500,
+      greetingDelayMs: 500,
       silenceNudgeMs: 500,
       maxCallDurationMs: 60,
     });

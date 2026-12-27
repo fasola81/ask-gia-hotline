@@ -1,25 +1,25 @@
 import twilio from "twilio";
 import type { AppConfig } from "./config.js";
 import { httpsUrl, websocketUrl } from "./config.js";
-import { WELCOME_GREETING } from "./prompt.js";
 
 const VoiceResponse = twilio.twiml.VoiceResponse;
 
 export function buildVoiceTwiml(config: AppConfig): string {
   const response = new VoiceResponse();
-  // Give the PSTN carrier ~1s to finish audio cut-through so the start of the greeting isn't clipped.
+  // Give the PSTN carrier ~1s to finish audio cut-through so the opening isn't clipped.
   response.pause({ length: 1 });
   const connect = response.connect({
     action: httpsUrl(config.publicBaseUrl, "/voice/complete"),
     method: "POST",
   });
+  // Welcome greeting is sent over the WebSocket after setup settles to avoid
+  // racing ElevenLabs TTS startup against Twilio's initial media handshake.
   connect.conversationRelay({
     url: websocketUrl(config.publicBaseUrl),
-    welcomeGreeting: WELCOME_GREETING,
-    welcomeGreetingInterruptible: "any",
     language: "en-US",
     ttsProvider: config.ttsProvider as "ElevenLabs" | "Google" | "Amazon",
     voice: config.ttsVoice,
+    ttsTextNormalization: "auto",
     transcriptionProvider: "Deepgram",
     interruptible: "any",
     interruptSensitivity: "medium",

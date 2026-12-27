@@ -23,14 +23,14 @@ import { createSpokenStreamFilter } from "./safety.js";
 type RelaySocket = WebSocket & { callSid?: string };
 
 export type RelayOptions = {
+  greetingDelayMs?: number;
   silenceNudgeMs?: number;
-  welcomeGraceMs?: number;
   maxCallDurationMs?: number;
   estimateSpeechMs?: (text: string) => number;
 };
 
+const DEFAULT_GREETING_DELAY_MS = 500;
 const DEFAULT_SILENCE_NUDGE_MS = 8_000;
-const DEFAULT_WELCOME_GRACE_MS = 12_000;
 const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
 
 const DTMF_VOTES: Record<string, string> = {
@@ -47,6 +47,7 @@ const DTMF_HELP =
 
 const sessions = new Map<string, SessionState>();
 const aborters = new Map<string, AbortController>();
+const greetingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const maxCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -61,8 +62,8 @@ export function getSessionCount(): number {
 
 export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayOptions = {}): void {
   const resolved: Required<RelayOptions> = {
+    greetingDelayMs: options.greetingDelayMs ?? DEFAULT_GREETING_DELAY_MS,
     silenceNudgeMs: options.silenceNudgeMs ?? DEFAULT_SILENCE_NUDGE_MS,
-    welcomeGraceMs: options.welcomeGraceMs ?? DEFAULT_WELCOME_GRACE_MS,
     maxCallDurationMs: options.maxCallDurationMs ?? DEFAULT_MAX_CALL_DURATION_MS,
     estimateSpeechMs: options.estimateSpeechMs ?? defaultEstimateSpeechMs,
   };
@@ -107,7 +108,7 @@ async function handleMessage(
     const session = createSession(callSid);
     sessions.set(callSid, session);
     startMaxCallTimer(socket, session, opts);
-    scheduleSilenceNudge(socket, session, WELCOME_GREETING, opts, opts.welcomeGraceMs);
+    scheduleWelcomeGreeting(socket, session, opts);
     return;
   }
 
@@ -121,6 +122,7 @@ async function handleMessage(
   }
 
   if (type === "interrupt") {
+    clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     abortTurn(callSid);
@@ -129,6 +131,7 @@ async function handleMessage(
   }
 
   if (type === "dtmf") {
+    clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     const digit = String(message.digit ?? "");
@@ -167,6 +170,7 @@ async function handleMessage(
     if (!last) {
       return;
     }
+    clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     const voicePrompt = String(message.voicePrompt ?? "");
@@ -371,6 +375,35 @@ function scheduleSilenceNudge(
   silenceTimers.set(session.callSid, timer);
 }
 
+function scheduleWelcomeGreeting(
+  socket: RelaySocket,
+  session: SessionState,
+  opts: Required<RelayOptions>,
+): void {
+  clearGreetingTimer(session.callSid);
+  const timer = setTimeout(() => {
+    greetingTimers.delete(session.callSid);
+    if (socket.readyState !== socket.OPEN) {
+      return;
+    }
+    if (sessions.get(session.callSid) !== session) {
+      return;
+    }
+    session.lastAssistantFull = WELCOME_GREETING;
+    speak(socket, WELCOME_GREETING, true);
+    scheduleSilenceNudge(socket, session, WELCOME_GREETING, opts);
+  }, opts.greetingDelayMs);
+  greetingTimers.set(session.callSid, timer);
+}
+
+function clearGreetingTimer(callSid: string): void {
+  const timer = greetingTimers.get(callSid);
+  if (timer) {
+    clearTimeout(timer);
+    greetingTimers.delete(callSid);
+  }
+}
+
 function clearSilenceTimer(callSid: string): void {
   const timer = silenceTimers.get(callSid);
   if (timer) {
@@ -380,6 +413,7 @@ function clearSilenceTimer(callSid: string): void {
 }
 
 function clearAllTimers(callSid: string): void {
+  clearGreetingTimer(callSid);
   clearSilenceTimer(callSid);
   const maxTimer = maxCallTimers.get(callSid);
   if (maxTimer) {

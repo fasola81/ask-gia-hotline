@@ -3,7 +3,7 @@ export type RoundVerdict = "ai" | "human" | "both";
 export type RoundBreakdown = Record<RoundVerdict, number>;
 
 export const WELCOME_GREETING =
-  "Hello! I'm Gia, SwiftLearn's AI friend — a computer helper, not a person. Let's play AI or Human! Secret-agent rule: never share your name, address, or phone number. Give me any job, or say surprise me for a mystery case!";
+  "Hello there! I'm Gia, SwiftLearn's AI friend, a computer helper, not a person. Let's play AI or Human! Secret-agent rule: never share your name, address, or phone number. Give me any job, or say surprise me for a mystery case!";
 
 export const SILENCE_NUDGE_1 = "Still thinking? Say surprise me, or press 0 for a mystery case!";
 
