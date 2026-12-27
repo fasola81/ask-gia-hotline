@@ -7,7 +7,7 @@ export type RoundBreakdown = Record<RoundVerdict, number>;
 export type CallMode = "explore" | "news" | "game";
 
 export const WELCOME_GREETING =
-  "Hello there! I'm Gia, SwiftLearn's AI guide, a computer helper, not a person, so please skip private info. Ask me about SwiftLearn, our Ask a Human First rule, today's AI news, or try a task for AI or Human!";
+  "Hello there, I am Gia, SwiftLearn's AI guide, a computer helper, not a person, so please skip private info. You can ask about SwiftLearn, our Ask a Human First rule, today's AI news, or try a task for AI or Human.";
 
 export const ABOUT_SWIFTLEARN_SPOKEN =
   "SwiftLearn dot A I teaches kids, families, and adults how to think first and use AI with care. We offer 49 free online courses, daily family-friendly AI news, and hands-on classes in Springfield, New Jersey. Want to hear our Ask a Human First rule, today's AI news, or try a task?";

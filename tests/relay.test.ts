@@ -269,7 +269,7 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_GREET" }));
     });
 
-    assert.match(greeting, /^Hello there! I'm Gia/);
+    assert.match(greeting, /^Hello there, I am Gia/);
     assert.match(greeting, /Ask a Human First/);
     assert.match(greeting, /AI news/);
 
@@ -302,7 +302,7 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
     });
 
-    assert.match(seen[0] ?? "", /^Hello there! I'm Gia/);
+    assert.match(seen[0] ?? "", /^Hello there, I am Gia/);
     assert.match(nudge, /Still there\?.*AI news/i);
 
     socket.close();

@@ -34,7 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     geminiApiKey: env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim() || "",
     geminiModel: env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
     ttsProvider: env.TTS_PROVIDER?.trim() || "ElevenLabs",
-    ttsVoice: env.TTS_VOICE?.trim() || "cgSgspJ2msm6clMCkdW9-v4",
+    ttsVoice: env.TTS_VOICE?.trim() || "cgSgspJ2msm6clMCkdW9-flash_v2_5",
     requireTwilioSignature,
     phoneNumber: "+1 908 317 3744",
   };
