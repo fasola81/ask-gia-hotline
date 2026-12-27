@@ -1,11 +1,15 @@
 import { clueForCase, isSurpriseRequest, pickMysteryCase, type MysteryCase } from "./cases.js";
+import { formatNewsStorySpoken, type NewsStory } from "./news.js";
 import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./safety.js";
 import {
+  ABOUT_SWIFTLEARN_SPOKEN,
+  ASK_HUMAN_FIRST_SPOKEN,
   HELP_SPOKEN,
   progressSummary,
   signOff,
   THINKING_PAUSE_SPOKEN,
   WELCOME_GREETING,
+  type CallMode,
   type RoundBreakdown,
   type RoundVerdict,
 } from "./prompt.js";
@@ -17,6 +21,7 @@ export type ChatTurn = {
 
 export type SessionState = {
   callSid: string;
+  mode: CallMode;
   history: ChatTurn[];
   rounds: number;
   verdicts: RoundBreakdown;
@@ -24,6 +29,8 @@ export type SessionState = {
   usedCaseIds: Set<string>;
   caseCount: number;
   activeCase: MysteryCase | null;
+  newsIndex: number;
+  activeNewsStory: NewsStory | null;
   lastInterruptedUtterance: string;
   recentOpeners: string[];
   silenceNudges: number;
@@ -38,9 +45,11 @@ export type TurnPlan =
       endCall: boolean;
       countsAsRound: boolean;
       storeInHistory: boolean;
+      nextMode?: CallMode;
     }
   | { type: "surprise" }
   | { type: "skip" }
+  | { type: "news"; next: boolean }
   | { type: "llm"; userText: string };
 
 const REPEAT_REQUEST =
@@ -52,7 +61,17 @@ const SCORE_REQUEST =
 const SKIP_REQUEST =
   /\b(?:skip this(?: one)?|different (?:one|case)|swap (?:this|cases)|next (?:one|case))\b|^\s*(?:skip|pass)\s*[?.!]*$/i;
 const HELP_REQUEST =
-  /\b(?:how do i play|what are the rules|what are the buttons|keypad guide|explain the game)\b|^\s*help(?:\s+me)?\s*[?.!]*$/i;
+  /\b(?:how do i play|what are the rules|what are the buttons|keypad guide|explain the game|what can i ask)\b|^\s*help(?:\s+me)?\s*[?.!]*$/i;
+const NEWS_REQUEST =
+  /\b(?:ai news|latest news|today'?s news|headlines|in the news|read the news|news update|news feed|tell me the news)\b|^\s*news\s*[?.!]*$/i;
+const NEXT_STORY_REQUEST =
+  /\b(?:next story|another story|more news|next headline|next update|next article)\b/i;
+const NEWS_FOLLOWUP_REQUEST =
+  /\b(?:tell me more|more about that|more details|explain that|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
+const ABOUT_SWIFTLEARN_REQUEST =
+  /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b/i;
+const ASK_HUMAN_FIRST_REQUEST =
+  /\b(?:ask (?:a )?human first|human first rule|responsible ai|core principles)\b/i;
 const THINKING_PAUSE =
   /^\s*(?:um+|uh+|hmm+|er+|hold on|wait(?: a sec(?:ond)?| a minute)?|one sec(?:ond)?|give me a sec(?:ond)?|just a sec(?:ond)?|let me think|still thinking|thinking)\s*[.?!,]*$/i;
 const BETWEEN_ROUND_AFFIRMATIVE =
@@ -61,6 +80,7 @@ const BETWEEN_ROUND_AFFIRMATIVE =
 export function createSession(callSid: string): SessionState {
   return {
     callSid,
+    mode: "explore",
     history: [],
     rounds: 0,
     verdicts: { ai: 0, human: 0, both: 0 },
@@ -68,6 +88,8 @@ export function createSession(callSid: string): SessionState {
     usedCaseIds: new Set<string>(),
     caseCount: 0,
     activeCase: null,
+    newsIndex: 0,
+    activeNewsStory: null,
     lastInterruptedUtterance: "",
     recentOpeners: [],
     silenceNudges: 0,
@@ -142,6 +164,40 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     };
   }
 
+  if (session.activeNewsStory && NEWS_FOLLOWUP_REQUEST.test(normalized)) {
+    return { type: "llm", userText: normalized };
+  }
+
+  if (NEXT_STORY_REQUEST.test(normalized)) {
+    return { type: "news", next: true };
+  }
+
+  if (NEWS_REQUEST.test(normalized)) {
+    return { type: "news", next: false };
+  }
+
+  if (wordCount <= 10 && ASK_HUMAN_FIRST_REQUEST.test(normalized)) {
+    return {
+      type: "speak",
+      text: ASK_HUMAN_FIRST_SPOKEN,
+      endCall: false,
+      countsAsRound: false,
+      storeInHistory: true,
+      nextMode: "explore",
+    };
+  }
+
+  if (wordCount <= 9 && ABOUT_SWIFTLEARN_REQUEST.test(normalized)) {
+    return {
+      type: "speak",
+      text: ABOUT_SWIFTLEARN_SPOKEN,
+      endCall: false,
+      countsAsRound: false,
+      storeInHistory: true,
+      nextMode: "explore",
+    };
+  }
+
   if (hasActivePrompt && SKIP_REQUEST.test(normalized)) {
     return { type: "skip" };
   }
@@ -163,7 +219,7 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return { type: "surprise" };
   }
 
-  if (!hasActivePrompt && wordCount <= 4 && BETWEEN_ROUND_AFFIRMATIVE.test(normalized)) {
+  if (session.mode === "game" && !hasActivePrompt && wordCount <= 4 && BETWEEN_ROUND_AFFIRMATIVE.test(normalized)) {
     return { type: "surprise" };
   }
 
@@ -175,6 +231,8 @@ export function startMysteryCase(
   options?: { swapped?: boolean },
 ): { picked: MysteryCase; spoken: string } {
   const picked = pickMysteryCase(session.usedCaseIds);
+  session.mode = "game";
+  session.activeNewsStory = null;
   session.caseCount += 1;
   session.activeCase = picked;
   session.turnsInCurrentRound = 1;
@@ -183,24 +241,70 @@ export function startMysteryCase(
   const n = session.caseCount;
   let body: string;
   if (n === 1) {
-    body = `Mystery Case number 1: ${picked.prompt}! Press 1 for AI, 2 for Human, 3 for Both, or just tell me.`;
+    body = `Task Challenge number 1: ${picked.prompt}! Press 1 for AI, 2 for Human, 3 for Both, or just tell me.`;
   } else {
     const variant = (n - 2) % 3;
     if (variant === 0) {
-      body = `Alright detective, Case number ${n}: ${picked.prompt}! AI, human, or both?`;
+      body = `Here is Task Challenge number ${n}: ${picked.prompt}! AI, human, or both?`;
     } else if (variant === 1) {
-      body = `Incoming Mystery Case number ${n}: ${picked.prompt}! What's your call — AI, human, or both?`;
+      body = `Next up, Case number ${n}: ${picked.prompt}! What is your call, AI, human, or both?`;
     } else {
-      body = `Ooh, here's a fun one — Case number ${n}: ${picked.prompt}! Who should take it?`;
+      body = `Try this one, Case number ${n}: ${picked.prompt}! Who should take it?`;
     }
   }
   const spoken = options?.swapped ? `No problem, fresh case! ${body}` : body;
 
-  session.history.push({ role: "user", content: options?.swapped ? "Skip to a different case." : "Surprise me with a mystery case." });
+  session.history.push({
+    role: "user",
+    content: options?.swapped ? "Skip to a different case." : "Give me a task challenge.",
+  });
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
   trimHistory(session);
   return { picked, spoken };
+}
+
+export function presentNewsStory(
+  session: SessionState,
+  stories: NewsStory[],
+  advance: boolean,
+): string {
+  const safeStories = stories.length > 0 ? stories : [];
+  if (safeStories.length === 0) {
+    return "I could not pull the latest SwiftLearn news right now. Visit swiftlearn dot A I slash A I hyphen news, or say surprise me for a task challenge!";
+  }
+  const index = session.newsIndex % safeStories.length;
+  const story = safeStories[index] ?? safeStories[0]!;
+  const isFirst = !advance && session.newsIndex === 0;
+  session.newsIndex += 1;
+  session.mode = "news";
+  session.activeNewsStory = story;
+  session.activeCase = null;
+  session.turnsInCurrentRound = 0;
+  session.lastInterruptedUtterance = "";
+
+  const spoken = formatNewsStorySpoken(story, isFirst);
+  session.history.push({ role: "user", content: advance ? "Next AI news story." : "Share the latest AI news." });
+  session.history.push({ role: "assistant", content: spoken });
+  session.lastAssistantFull = spoken;
+  trimHistory(session);
+  return spoken;
+}
+
+export function rememberEducationalTurn(
+  session: SessionState,
+  userText: string,
+  spokenText: string,
+): void {
+  session.mode = "explore";
+  session.activeCase = null;
+  session.activeNewsStory = null;
+  session.turnsInCurrentRound = 0;
+  session.lastInterruptedUtterance = "";
+  session.history.push({ role: "user", content: userText });
+  session.history.push({ role: "assistant", content: spokenText });
+  session.lastAssistantFull = spokenText;
+  trimHistory(session);
 }
 
 export function rememberUser(session: SessionState, text: string): void {
@@ -220,13 +324,15 @@ export function rememberAssistant(
   session.lastInterruptedUtterance = "";
   recordOpener(session, spoken);
   if (countsAsRound) {
+    session.mode = "game";
+    session.activeNewsStory = null;
     session.rounds += 1;
     if (verdict) {
       session.verdicts[verdict] += 1;
     }
     session.turnsInCurrentRound = 0;
     session.activeCase = null;
-  } else {
+  } else if (session.mode === "game") {
     session.turnsInCurrentRound += 1;
   }
   trimHistory(session);
@@ -247,7 +353,9 @@ export function applyInterrupt(session: SessionState, utteranceUntilInterrupt: s
   } else if (last?.role === "user") {
     session.history.push({ role: "assistant", content: heard });
     session.lastAssistantFull = heard;
-    session.turnsInCurrentRound += 1;
+    if (session.mode === "game") {
+      session.turnsInCurrentRound += 1;
+    }
     trimHistory(session);
   }
 }
@@ -264,7 +372,7 @@ export function withRoundCheer(session: SessionState, spoken: string, countsAsRo
     return spoken;
   }
   if (nextRound === 3) {
-    return `${spoken.trimEnd()} That's round 3 — you're an Official AI Detective!`;
+    return `${spoken.trimEnd()} That's round 3, you're an Official AI Detective!`;
   }
   return `${spoken.trimEnd()} That's round ${nextRound}!`;
 }

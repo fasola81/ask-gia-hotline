@@ -1,0 +1,205 @@
+export type NewsStory = {
+  date: string;
+  title: string;
+  summary: string;
+  whyItMatters: string;
+  sourceName: string;
+  tag: string;
+};
+
+export type NewsProvider = {
+  getStories(): Promise<NewsStory[]>;
+};
+
+type NewsApiDay = {
+  date?: string;
+  stories?: Array<{
+    title?: string;
+    summary?: string;
+    whyItMatters?: string;
+    sourceName?: string;
+    tag?: string;
+  }>;
+};
+
+const DEFAULT_NEWS_URL = "https://swiftlearn.ai/api/ai-news";
+const DEFAULT_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_TIMEOUT_MS = 4_000;
+const MAX_CACHED_STORIES = 15;
+
+export const FALLBACK_NEWS_STORIES: NewsStory[] = [
+  {
+    date: "2026-12-24",
+    title: "Parents Take a Closer Look at AI Toys This Holiday Season",
+    summary:
+      "Common Sense Media found 69% of U.S. parents did not plan to buy AI toys this year, up from 49% in 2025, and five tested AI toys failed safety checks across more than 600 prompts, giving age-inappropriate replies 27% of the time.",
+    whyItMatters:
+      "Talking together about how AI toys work helps families remember chatbots are software, not real friends, and keeps family rules in charge.",
+    sourceName: "USA TODAY",
+    tag: "Safety",
+  },
+  {
+    date: "2026-12-24",
+    title: "South Carolina Lawmakers Explore Age-Based AI Guidelines for Classrooms",
+    summary:
+      "Lawmakers are gathering feedback from parents, teachers, and districts on notifying families when AI is used in class, teaching students to verify AI-generated sources, and keeping age-based guardrails with human oversight.",
+    whyItMatters:
+      "Age-appropriate school rules help learners build strong reading and thinking skills first while preparing to use AI responsibly as they grow.",
+    sourceName: "Live 5 News",
+    tag: "Education",
+  },
+  {
+    date: "2026-12-24",
+    title: "Expert-Written Rules Make AI Much More Accurate at Matching Safe Medicines",
+    summary:
+      "An international study published in Cell Genomics tested eight AI models across 13,200 evaluations. Following step-by-step rules written by medical specialists lifted accuracy to 97%, compared with 63% on their own.",
+    whyItMatters:
+      "This research shows that AI works best as a careful teammate guided by trained human experts, especially when safety and health are on the line.",
+    sourceName: "Sidra Medicine",
+    tag: "Innovation",
+  },
+];
+
+export function cleanSpokenAscii(text: string): string {
+  return text
+    .replace(/[\u2014\u2013]/g, ", ")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+,\s*/g, ", ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+export function formatNewsDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    return "recently";
+  }
+  const months = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthName = months[monthIdx];
+  if (!monthName || Number.isNaN(day) || day < 1 || day > 31) {
+    return "recently";
+  }
+  return `${monthName} ${day}`;
+}
+
+export function formatNewsStorySpoken(story: NewsStory, isFirst: boolean): string {
+  const dateLabel = formatNewsDate(story.date);
+  const intro = isFirst
+    ? `From SwiftLearn dot A I news on ${dateLabel}, here is a ${story.tag} update via ${story.sourceName}:`
+    : `Next from ${dateLabel}, a ${story.tag} story via ${story.sourceName}:`;
+  const title = cleanSpokenAscii(story.title).replace(/[.!?]+$/, "");
+  const why = cleanSpokenAscii(story.whyItMatters);
+  return `${intro} ${title}. ${why} Say tell me more, next story, or press 0 for a task challenge!`;
+}
+
+export function parseNewsPayload(payload: unknown): NewsStory[] {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  const flat: NewsStory[] = [];
+  for (const dayEntry of payload as NewsApiDay[]) {
+    const date = typeof dayEntry?.date === "string" ? dayEntry.date : "";
+    const stories = Array.isArray(dayEntry?.stories) ? dayEntry.stories : [];
+    for (const raw of stories) {
+      if (!raw || typeof raw.title !== "string" || !raw.title.trim()) {
+        continue;
+      }
+      flat.push({
+        date,
+        title: cleanSpokenAscii(raw.title),
+        summary: cleanSpokenAscii(raw.summary ?? ""),
+        whyItMatters: cleanSpokenAscii(raw.whyItMatters ?? ""),
+        sourceName: cleanSpokenAscii(raw.sourceName ?? "SwiftLearn.ai"),
+        tag: cleanSpokenAscii(raw.tag ?? "AI"),
+      });
+      if (flat.length >= MAX_CACHED_STORIES) {
+        return flat;
+      }
+    }
+  }
+  return flat;
+}
+
+export function createStaticNewsProvider(stories: NewsStory[] = FALLBACK_NEWS_STORIES): NewsProvider {
+  const snapshot = stories.length > 0 ? stories : FALLBACK_NEWS_STORIES;
+  return {
+    async getStories() {
+      return snapshot;
+    },
+  };
+}
+
+export function createNewsProvider(options?: {
+  url?: string;
+  ttlMs?: number;
+  timeoutMs?: number;
+  fetcher?: typeof fetch;
+}): NewsProvider {
+  const url = options?.url ?? (process.env.SWIFTLEARN_NEWS_URL?.trim() || DEFAULT_NEWS_URL);
+  const ttlMs = options?.ttlMs ?? DEFAULT_TTL_MS;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const fetcher = options?.fetcher ?? fetch;
+
+  let cachedStories: NewsStory[] | null = null;
+  let expiresAt = 0;
+  let inflight: Promise<NewsStory[]> | null = null;
+
+  const refresh = async (): Promise<NewsStory[]> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetcher(url, {
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`news fetch failed with status ${response.status}`);
+      }
+      const data: unknown = await response.json();
+      const parsed = parseNewsPayload(data);
+      if (parsed.length === 0) {
+        throw new Error("news feed returned no stories");
+      }
+      cachedStories = parsed;
+      expiresAt = Date.now() + ttlMs;
+      return parsed;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error ?? "");
+      console.error(`news fetch fallback: ${detail}`);
+      return cachedStories ?? FALLBACK_NEWS_STORIES;
+    } finally {
+      clearTimeout(timer);
+      inflight = null;
+    }
+  };
+
+  return {
+    async getStories() {
+      if (cachedStories && Date.now() < expiresAt) {
+        return cachedStories;
+      }
+      if (!inflight) {
+        inflight = refresh();
+      }
+      return inflight;
+    },
+  };
+}

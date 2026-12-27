@@ -12,6 +12,11 @@ const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST
 
 const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
+    test: /tell me more|more about that|what did it say/i,
+    reply:
+      "That report highlights why verifying sources and keeping people in the loop matters when using AI. Want to hear the next story or try a task challenge?",
+  },
+  {
     test: /birthday card|card for grandma|write a card/i,
     reply:
       "Ooh, a birthday card needs real heart, so AI can spark rhymes while you add the love! I'd say both together! [ROUND:BOTH]",

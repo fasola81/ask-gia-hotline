@@ -28,7 +28,7 @@ export function buildVoiceTwiml(config: AppConfig): string {
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
-    hints: "Gia, SwiftLearn, AI, human, both, both together, AI or human, surprise me, mystery case, detective, badge, hint, repeat, score, skip, birthday card, grandma, photos, friend, sad, homework, teacher, feelings, round, give me one, goodbye",
+    hints: "Gia, SwiftLearn, Ask a Human First, responsible AI, AI news, latest news, next story, tell me more, courses, classes, verify, AI, human, both, both together, AI or human, surprise me, mystery case, detective, badge, hint, repeat, score, skip, birthday card, photos, friend, sad, homework, goodbye",
   });
   // Twilio documents this attribute as ignoreBackchannel. The SDK emits the lowercase form.
   return response.toString().replaceAll("ignorebackchannel=", "ignoreBackchannel=");

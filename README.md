@@ -1,6 +1,6 @@
 # Ask Gia: AI or Human?
 
-A real-time voice AI phone hotline for kids. Callers talk to **Gia**, SwiftLearn’s friendly character, and play a short game: is this job for AI, for a human, or for both together?
+A real-time educational voice AI hotline for kids, families, educators, and adults. Callers talk to **Gia**, SwiftLearn.ai’s AI guide, to learn about **SwiftLearn.ai**, explore the **Ask a Human First** rule, hear live stories from [`swiftlearn.ai/ai-news`](https://swiftlearn.ai/ai-news), and play the interactive **AI or Human?** task challenge.
 
 - Owner: SwiftLearn LLC ([SwiftLearn.ai](https://swiftlearn.ai)), AI-literacy education for kids and families
 - Hackathon: [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2 Voice-First NPC
@@ -16,7 +16,7 @@ A real-time voice AI phone hotline for kids. Callers talk to **Gia**, SwiftLearn
 4. Twilio ConversationRelay handles speech-to-text, text-to-speech, turn-taking, and interruptions.
 5. This server runs the Gia conversation, streams reply tokens back to Twilio, and stops speaking when the child barges in.
 
-Gia’s first line says she is an AI. Callers can describe any job or say **"surprise me"** (or press `0`) for a Mystery Case, vote by voice or keypad (`1` AI, `2` Human, `3` Both), earn the **Official AI Detective** badge after 3 rounds, and hear their rank and breakdown on goodbye (or `9`). Answers stay crisp (1–2 spoken sentences), with ~8-second silence nudges, true barge-in memory, and a gentle 6-minute call wrap-up.
+Gia’s first line says she is an AI and asks callers to skip private info. Callers can ask or use the keypad: **`4`** live AI news (grounded in `https://swiftlearn.ai/api/ai-news`, with source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with rank & breakdown. Replies stay concise and educational (2–3 spoken sentences), with ~8-second silence nudges, true barge-in memory, and a gentle 6-minute call guard.
 
 ## Architecture
 
@@ -255,8 +255,9 @@ src/relay.ts          setup / prompt / interrupt / streaming tokens
 src/conversation.ts   rounds, history, barge-in
 src/safety.ts         kid-safety checks
 src/llm.ts            Gemini streaming, with a local mock
-src/cases.ts          24-case Mystery Case bank and surprise-me matcher
-src/prompt.ts         Gia persona, detective ranks, nudges, and welcome line
+src/news.ts           Live SwiftLearn.ai /api/ai-news feed cache & fallback
+src/cases.ts          24-case all-ages task bank and surprise-me matcher
+src/prompt.ts         Gia persona, SwiftLearn knowledge, ranks, nudges, and welcome line
 public/index.html     Parent and judge landing page
 scripts/deploy-cloud-run.sh  One-command Cloud Run deploy
 tests/                Conversation and safety tests

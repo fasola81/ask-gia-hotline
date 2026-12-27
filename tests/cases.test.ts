@@ -49,8 +49,8 @@ describe("clueForCase", () => {
     const bothCase = MYSTERY_CASES.find((item) => item.expected === "both")!;
 
     assert.match(clueForCase(aiCase), /sorting and pattern spotting/i);
-    assert.match(clueForCase(humanCase), /kindness or keep a real promise/i);
-    assert.match(clueForCase(bothCase), /brainstorming part.*heart/i);
+    assert.match(clueForCase(humanCase), /kindness, keep a promise/i);
+    assert.match(clueForCase(bothCase), /first draft or brainstorm.*heart/i);
     assert.match(clueForCase(null), /teamwork from both/i);
   });
 });

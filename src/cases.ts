@@ -53,9 +53,9 @@ export const MYSTERY_CASES: MysteryCase[] = [
   },
   {
     id: "find-duplicate-songs",
-    prompt: "finding duplicate songs hiding inside a giant music playlist",
+    prompt: "summarizing a two-hour community meeting transcript into bullet notes",
     expected: "ai",
-    why: "AI compares every title instantly to spot exact repeats",
+    why: "AI excels at scanning long repeating text quickly, though a person should double-check key decisions",
   },
 
   // 8 Human-leaning cases (caring, feelings, fairness, promises, real relationships)
@@ -67,33 +67,33 @@ export const MYSTERY_CASES: MysteryCase[] = [
   },
   {
     id: "keep-dog-promise",
-    prompt: "keeping a promise to walk your neighbor's dog in the rain",
+    prompt: "keeping a promise to check on a neighbor's dog during a storm",
     expected: "human",
     why: "Only a real person can show up, keep a promise, and be a true neighbor",
   },
   {
     id: "fair-soccer-ref",
-    prompt: "being a fair referee when two friends argue about a soccer goal",
+    prompt: "settling a heated disagreement fairly on a team or sports field",
     expected: "human",
-    why: "Fairness and reading the moment on the field take real human judgment",
+    why: "Fairness and reading the real moment take human judgment and empathy",
   },
   {
     id: "left-out-classmate",
-    prompt: "noticing a classmate sitting alone at lunch and inviting them over",
+    prompt: "noticing someone sitting alone at lunch or a meetup and inviting them over",
     expected: "human",
-    why: "Kindness and real friendship come from a human heart, not a computer",
+    why: "Kindness and real connection come from a human heart, not software",
   },
   {
     id: "apologize-sibling",
-    prompt: "saying you are really sorry after breaking your sibling's favorite toy",
+    prompt: "writing and delivering a heartfelt apology after letting someone down",
     expected: "human",
-    why: "A real apology only counts when it comes from a person who means it",
+    why: "A real apology only counts when it comes from a person who takes responsibility",
   },
   {
     id: "pick-family-tradition",
-    prompt: "choosing a special family tradition for the holidays",
+    prompt: "choosing a meaningful tradition or milestone celebration for your family",
     expected: "human",
-    why: "Memories and what matters most to your family belong to real people",
+    why: "Shared memories and values belong to real people, not predictions",
   },
   {
     id: "comfort-scared-pet",
@@ -103,9 +103,9 @@ export const MYSTERY_CASES: MysteryCase[] = [
   },
   {
     id: "choose-class-pet-name",
-    prompt: "listening to everyone's feelings to settle a tie for the class pet's name",
+    prompt: "verifying a medical or legal claim before acting on it",
     expected: "human",
-    why: "Helping real kids feel heard and respected takes human empathy",
+    why: "High-stakes decisions need a qualified human expert and real primary sources",
   },
 
   // 8 Both-together cases (AI drafts or speeds up; human checks, decides, adds heart)
@@ -153,9 +153,9 @@ export const MYSTERY_CASES: MysteryCase[] = [
   },
   {
     id: "party-invitation",
-    prompt: "planning fun games and invitations for a backyard birthday party",
+    prompt: "planning a family trip itinerary and checking what everyone actually enjoys",
     expected: "both",
-    why: "AI can draft clever clues while you pick what your friends will love most",
+    why: "AI can draft options quickly while real people choose the pace and make the memories",
   },
 ];
 
@@ -180,13 +180,13 @@ export function isSurpriseRequest(text: string): boolean {
 
 export function clueForCase(item: MysteryCase | null): string {
   if (item?.expected === "ai") {
-    return "Here's a detective clue: does this job need real feelings, or is it mostly super-fast sorting and pattern spotting? Press 1 for AI, 2 for Human, or 3 for Both!";
+    return "Here is a quick clue: does this task depend on real feelings and responsibility, or is it mostly fast sorting and pattern spotting? Press 1 for AI, 2 for Human, or 3 for Both!";
   }
   if (item?.expected === "human") {
-    return "Here's a detective clue: ask yourself if a computer can truly feel kindness or keep a real promise here. Press 1 for AI, 2 for Human, or 3 for Both!";
+    return "Here is a quick clue: ask yourself if software can truly feel kindness, keep a promise, or carry real-world accountability here. Press 1 for AI, 2 for Human, or 3 for Both!";
   }
   if (item?.expected === "both") {
-    return "Here's a detective clue: could AI help with the quick brainstorming part while a real person adds the heart or makes the final call? What's your guess?";
+    return "Here is a quick clue: could AI speed up the first draft or brainstorm while a real person checks accuracy and adds the heart? What is your call?";
   }
-  return "Here's a detective clue: ask if this job needs fast repeating work like AI, real caring like a human, or teamwork from both! What's your guess?";
+  return "Here is a quick clue: ask if this task needs fast repeating work like AI, real judgment and care like a human, or teamwork from both! What is your call?";
 }

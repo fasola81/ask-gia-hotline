@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ChatTurn } from "../src/conversation.js";
 import { createMockLlm, type LlmClient } from "../src/llm.js";
+import { createStaticNewsProvider, FALLBACK_NEWS_STORIES } from "../src/news.js";
 import { attachRelay, type RelayOptions } from "../src/relay.js";
 
 type RelayMsg = { type: string; token?: string; last?: boolean; handoffData?: string };
@@ -19,7 +20,7 @@ describe("ConversationRelay websocket", () => {
       { type: "prompt", voicePrompt: "writing a birthday card for grandma", last: true },
     ]);
 
-    const spoken = replies.map((item) => item.token ?? "").join("");
+    const spoken = joinTokens(replies);
     assert.match(spoken, /both together/i);
     assert.match(spoken, /round 1/i);
     assert.equal(spoken.includes("[ROUND"), false);
@@ -28,7 +29,48 @@ describe("ConversationRelay websocket", () => {
     await close();
   });
 
-  it("redirects a caller who shares a phone number with the secret-agent rule", async () => {
+  it("supports DTMF 4 (AI News), 5 (SwiftLearn), 6 (Ask a Human First), and news follow-ups without counting rounds", async () => {
+    const seenPrompts: string[] = [];
+    const spyLlm: LlmClient = {
+      async *streamReply(_history, _signal, systemPrompt) {
+        seenPrompts.push(systemPrompt ?? "");
+        yield "Common Sense Media tested five AI toys and found 27 percent gave age-inappropriate answers, so talking together matters.";
+      },
+    };
+    const { port, close } = await startRelay(spyLlm, {
+      news: createStaticNewsProvider(FALLBACK_NEWS_STORIES),
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const about = await collectTurn(socket, [
+      { type: "setup", callSid: "CA_TEST_EDU" },
+      { type: "dtmf", digit: "5" },
+    ]);
+    assert.match(joinTokens(about), /49 free online courses/);
+
+    const humanFirst = await collectTurn(socket, [{ type: "dtmf", digit: "6" }]);
+    assert.match(joinTokens(humanFirst), /Ask a Human First rule/);
+
+    const news1 = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
+    assert.match(joinTokens(news1), /Parents Take a Closer Look at AI Toys/);
+
+    const more = await collectTurn(socket, [{ type: "prompt", voicePrompt: "tell me more", last: true }]);
+    assert.match(joinTokens(more), /Common Sense Media/);
+    assert.match(seenPrompts[0] ?? "", /USA TODAY/);
+
+    const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
+    assert.match(joinTokens(news2), /South Carolina Lawmakers/);
+
+    const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
+    assert.match(joinTokens(bye), /Thanks for calling Ask Gia from SwiftLearn dot A I/);
+    assert.equal(joinTokens(bye).includes("ranked"), false);
+
+    socket.close();
+    await close();
+  });
+
+  it("redirects a caller who shares a phone number with the privacy rule", async () => {
     const { port, close } = await startRelay(createMockLlm());
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
@@ -37,8 +79,7 @@ describe("ConversationRelay websocket", () => {
       { type: "setup", callSid: "CA_TEST_2" },
       { type: "prompt", voicePrompt: "my number is 415-555-0100", last: true },
     ]);
-    const spoken = replies.map((item) => item.token ?? "").join("");
-    assert.match(spoken, /secret-agent rule/i);
+    assert.match(joinTokens(replies), /privacy rule/i);
     socket.close();
     await close();
   });
@@ -48,7 +89,7 @@ describe("ConversationRelay websocket", () => {
     const spyLlm: LlmClient = {
       async *streamReply(history) {
         seenHistories.push(history.map((turn) => ({ ...turn })));
-        yield "Ooh, sorting photos is fast work for AI! [ROUND:AI]";
+        yield "Sorting photos is fast work for AI! [ROUND:AI]";
       },
     };
 
@@ -60,14 +101,13 @@ describe("ConversationRelay websocket", () => {
       { type: "setup", callSid: "CA_TEST_PII" },
       { type: "prompt", voicePrompt: "my name is Jordan and my number is 415-555-0100", last: true },
     ]);
-    assert.match(piiReplies.map((item) => item.token ?? "").join(""), /secret-agent rule/i);
+    assert.match(joinTokens(piiReplies), /privacy rule/i);
     assert.equal(seenHistories.length, 0);
 
     const gameReplies = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "sorting 1000 photos", last: true },
     ]);
-    const gameSpoken = gameReplies.map((item) => item.token ?? "").join("");
-    assert.equal(gameSpoken.includes("[ROUND"), false);
+    assert.equal(joinTokens(gameReplies).includes("[ROUND"), false);
     assert.equal(seenHistories.length, 1);
 
     const serializedHistory = JSON.stringify(seenHistories[0]);
@@ -80,9 +120,9 @@ describe("ConversationRelay websocket", () => {
 
   it("ignores accidental round tags on Beat 1 guess questions and counts Beat 2 verdicts without tags", async () => {
     const repliesQueue = [
-      "Ooh, do you think a human or an AI should write that? [ROUND:BOTH]",
+      "Do you think a human or an AI should write that? [ROUND:BOTH]",
       "Spot on, both together wins because AI suggests rhymes while you add heart!",
-      "Whoa, do you think AI, a human, or both should sort all those photos?",
+      "Do you think AI, a human, or both should sort all those photos?",
       "Nailed it, an AI can scan all those pictures super fast!",
     ];
     let turnIndex = 0;
@@ -134,22 +174,22 @@ describe("ConversationRelay websocket", () => {
       { type: "setup", callSid: "CA_TEST_DTMF" },
       { type: "dtmf", digit: "1" },
     ]);
-    assert.match(joinTokens(tip), /press 0 for a mystery case/i);
+    assert.match(joinTokens(tip), /Press 0 for a task challenge first/i);
 
     const case1 = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-    assert.match(joinTokens(case1), /Mystery Case number 1/);
+    assert.match(joinTokens(case1), /Task Challenge number 1/);
 
     const vote1 = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
     assert.match(joinTokens(vote1), /round 1/i);
 
     const case2 = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-    assert.match(joinTokens(case2), /Case number 2/);
+    assert.match(joinTokens(case2), /number 2/);
 
     const vote2 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
     assert.match(joinTokens(vote2), /round 2/i);
 
     const case3 = await collectTurn(socket, [{ type: "prompt", voicePrompt: "surprise me", last: true }]);
-    assert.match(joinTokens(case3), /Case number 3/);
+    assert.match(joinTokens(case3), /number 3/);
 
     const vote3 = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
     assert.match(joinTokens(vote3), /Official AI Detective/);
@@ -175,7 +215,7 @@ describe("ConversationRelay websocket", () => {
         seenHistories.push(history.map((turn) => ({ ...turn })));
         seenPrompts.push(systemPrompt ?? "");
         if (callCount === 1) {
-          yield "Ooh, sorting photos is super cool! Do you think AI, a human, or both?";
+          yield "Sorting photos is fast! Do you think AI, a human, or both?";
           return;
         }
         yield "Nice jump-in, AI handles sorting super fast! [ROUND:AI]";
@@ -194,7 +234,7 @@ describe("ConversationRelay websocket", () => {
     socket.send(
       JSON.stringify({
         type: "interrupt",
-        utteranceUntilInterrupt: "Ooh, sorting photos",
+        utteranceUntilInterrupt: "Sorting photos",
       }),
     );
     await wait(15);
@@ -202,8 +242,8 @@ describe("ConversationRelay websocket", () => {
     await collectTurn(socket, [{ type: "prompt", voicePrompt: "AI!", last: true }]);
 
     assert.equal(seenHistories.length, 2);
-    assert.equal(seenHistories[1]?.find((t) => t.role === "assistant")?.content, "Ooh, sorting photos");
-    assert.match(seenPrompts[1] ?? "", /jumped in right after you said "Ooh, sorting photos"/);
+    assert.equal(seenHistories[1]?.find((t) => t.role === "assistant")?.content, "Sorting photos");
+    assert.match(seenPrompts[1] ?? "", /jumped in right after you said "Sorting photos"/);
 
     socket.close();
     await close();
@@ -230,8 +270,8 @@ describe("ConversationRelay websocket", () => {
     });
 
     assert.match(greeting, /^Hello there! I'm Gia/);
-    assert.match(greeting, /computer helper, not a person/);
-    assert.match(greeting, /Secret-agent rule/);
+    assert.match(greeting, /Ask a Human First/);
+    assert.match(greeting, /AI news/);
 
     socket.close();
     await close();
@@ -263,7 +303,7 @@ describe("ConversationRelay websocket", () => {
     });
 
     assert.match(seen[0] ?? "", /^Hello there! I'm Gia/);
-    assert.match(nudge, /Still thinking\?.*surprise me/i);
+    assert.match(nudge, /Still there\?.*AI news/i);
 
     socket.close();
     await close();
@@ -281,7 +321,7 @@ describe("ConversationRelay websocket", () => {
     const msgs = await collectMessagesUntilEnd(socket, [
       { type: "setup", callSid: "CA_TEST_MAX" },
     ]);
-    assert.match(joinTokens(msgs), /six-minute detective timer/i);
+    assert.match(joinTokens(msgs), /six-minute hotline timer/i);
     assert.match(msgs.at(-1)?.handoffData ?? "", /max-call-duration/);
 
     socket.close();
@@ -297,7 +337,7 @@ describe("ConversationRelay websocket", () => {
       { type: "setup", callSid: "CA_TEST_FLOW" },
       { type: "prompt", voicePrompt: "surprise me", last: true },
     ]);
-    assert.match(joinTokens(case1), /Mystery Case number 1/);
+    assert.match(joinTokens(case1), /Task Challenge number 1/);
 
     const pause = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "let me think", last: true },
@@ -307,12 +347,12 @@ describe("ConversationRelay websocket", () => {
     const hint = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "give me a hint", last: true },
     ]);
-    assert.match(joinTokens(hint), /detective clue/i);
+    assert.match(joinTokens(hint), /quick clue/i);
 
     const replay = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "repeat that", last: true },
     ]);
-    assert.match(joinTokens(replay), /Mystery Case number 1/);
+    assert.match(joinTokens(replay), /Task Challenge number 1/);
 
     const round1 = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "I pick both together", last: true },
@@ -327,12 +367,12 @@ describe("ConversationRelay websocket", () => {
     const autoCase2 = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "yeah", last: true },
     ]);
-    assert.match(joinTokens(autoCase2), /Case number 2/);
+    assert.match(joinTokens(autoCase2), /number 2/);
 
     const swapped = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "skip", last: true },
     ]);
-    assert.match(joinTokens(swapped), /No problem, fresh case!.*Case number 3/);
+    assert.match(joinTokens(swapped), /No problem, fresh case!.*number 3/);
 
     socket.close();
     await close();

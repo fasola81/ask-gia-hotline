@@ -3,24 +3,24 @@
 Record a live call in the first 10 to 15 seconds. Cut setup screens and dead air.
 
 **0:00–0:15 — Live call starts**  
-Show a phone dialing `+1 908 317 3744`. Gia answers: she is SwiftLearn’s AI friend (a computer helper, not a person), gives the secret-agent privacy rule, and invites a job or “surprise me” for a Mystery Case.
+Show a phone dialing `+1 908 317 3744`. Gia answers cleanly after a 1s cut-through pause: she is SwiftLearn’s AI guide (not a person), gives the privacy reminder, and invites questions about SwiftLearn, **Ask a Human First**, live AI news, or an AI or Human task.
 
-**0:15–0:45 — Round 1, Mystery Case + keypad vote**  
-Caller: “Surprise me” (or presses `0`). Gia launches a Mystery Case from the 24-case bank. Caller presses `1`, `2`, or `3` (or speaks their guess). Gia gives a crisp 1–2 sentence verdict and celebrates Round 1.
+**0:15–0:45 — SwiftLearn.ai & Ask a Human First**  
+Caller presses `6` or asks *"What is the Ask a Human First rule?"* Gia explains trying an idea or asking a trusted person first, treating AI like a calculator that can invent confident wrong answers, and checking primary sources.
 
-**0:45–1:15 — Round 2, custom job**  
-Caller: “Writing a birthday card for grandma” → “both together.” Gia explains AI sparks ideas while a human adds the love, and teases one more round for the Official AI Detective badge.
+**0:45–1:25 — Live AI News from swiftlearn.ai/ai-news**  
+Caller presses `4` or asks *"What's the latest AI news?"* Gia reads a real story from `https://swiftlearn.ai/api/ai-news` citing the date, tag, and source. Caller says *"tell me more"* — Gia gives a grounded, source-cited educational takeaway with zero hallucination.
 
-**1:15–1:40 — Round 3, Official AI Detective badge!**  
-Caller: “Sorting one thousand photos” → “AI.” Gia awards the **Official AI Detective** badge on Round 3.
+**1:25–2:00 — AI or Human? Task Challenge (voice + keypad)**  
+Caller presses `0` (or says *"surprise me"*). Gia launches a task challenge from the 24-case bank. Caller presses `1`, `2`, or `3` (or speaks their verdict). Gia explains *why* (speed/pattern matching vs human accountability/empathy) and celebrates Round 1.
 
-**1:40–2:05 — Barge-in & in-character safety**  
-Interrupt Gia mid-sentence to show live barge-in memory. Then say a fake phone number — Gia catches it locally with her secret-agent rule and steers warmly back to the game.
+**2:00–2:20 — Barge-in & privacy guard**  
+Interrupt Gia mid-sentence to show live barge-in memory. Say a fake phone number — Gia pauses locally with a warm privacy reminder and never sends PII to the LLM.
 
-**2:05–2:30 — How Twilio is used**  
-Voiceover or on-screen line: Twilio ConversationRelay turns speech into text and text into speech, handles DTMF keypad gameplay and barge-in, and streams Gia’s Gemini replies over a WebSocket with silence nudges and a 6-minute call guard.
+**2:20–2:40 — How Twilio is used**  
+Voiceover or on-screen line: Twilio ConversationRelay handles STT/TTS, DTMF keypad navigation (`0/1/2/3/4/5/6/9`), echo filtering, and barge-in; the Cloud Run WebSocket server streams Gemini replies grounded in live `swiftlearn.ai/api/ai-news` data.
 
-**2:30–2:50 — Sign-off**  
-Caller: presses `9` or says “Goodbye.” Gia announces their **Official AI Detective** rank, AI/Human/Both breakdown, and signature takeaway.
+**2:40–2:55 — Sign-off**  
+Caller presses `9` or says *"Goodbye."* Gia recaps the call, rank/breakdown (if tasks were played), and closes with: *"Think first, ask a human first, and use AI with care."*
 
 Keep the published video under 3 minutes. Judges may stop watching after that.

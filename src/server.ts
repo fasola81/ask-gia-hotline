@@ -8,12 +8,15 @@ import { httpsUrl, loadConfig, websocketUrl } from "./config.js";
 
 loadLocalEnv();
 import { createLlm } from "./llm.js";
+import { createNewsProvider } from "./news.js";
 import { attachRelay, getSessionCount } from "./relay.js";
 import { headerValue, validateTwilioSignature } from "./signature.js";
 import { buildErrorTwiml, buildHangupTwiml, buildVoiceTwiml } from "./twiml.js";
 
 const config = loadConfig();
 const llm = createLlm(config.geminiApiKey, config.geminiModel);
+const news = createNewsProvider();
+void news.getStories().catch(() => {});
 const publicDir = fileURLToPath(new URL("../public", import.meta.url));
 
 const server = createServer((req, res) => {
@@ -40,7 +43,7 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    attachRelay(ws, llm);
+    attachRelay(ws, llm, { news });
   });
 });
 
