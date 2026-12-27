@@ -177,3 +177,16 @@ export function pickMysteryCase(usedIds: Set<string>): MysteryCase {
 export function isSurpriseRequest(text: string): boolean {
   return SURPRISE_REQUEST.test(text);
 }
+
+export function clueForCase(item: MysteryCase | null): string {
+  if (item?.expected === "ai") {
+    return "Here's a detective clue: does this job need real feelings, or is it mostly super-fast sorting and pattern spotting? Press 1 for AI, 2 for Human, or 3 for Both!";
+  }
+  if (item?.expected === "human") {
+    return "Here's a detective clue: ask yourself if a computer can truly feel kindness or keep a real promise here. Press 1 for AI, 2 for Human, or 3 for Both!";
+  }
+  if (item?.expected === "both") {
+    return "Here's a detective clue: could AI help with the quick brainstorming part while a real person adds the heart or makes the final call? What's your guess?";
+  }
+  return "Here's a detective clue: ask if this job needs fast repeating work like AI, real caring like a human, or teamwork from both! What's your guess?";
+}

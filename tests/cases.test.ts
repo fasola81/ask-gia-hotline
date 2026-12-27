@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isSurpriseRequest, MYSTERY_CASES, pickMysteryCase } from "../src/cases.js";
+import { clueForCase, isSurpriseRequest, MYSTERY_CASES, pickMysteryCase } from "../src/cases.js";
 
 describe("MYSTERY_CASES", () => {
   it("contains at least 20 kid-relatable cases balanced across AI, human, and both", () => {
@@ -39,5 +39,18 @@ describe("isSurpriseRequest", () => {
     assert.equal(isSurpriseRequest("give me a mystery case"), true);
     assert.equal(isSurpriseRequest("you pick one for me"), true);
     assert.equal(isSurpriseRequest("writing a birthday card for grandma"), false);
+  });
+});
+
+describe("clueForCase", () => {
+  it("returns tailored non-spoiling clues for ai, human, both, and custom jobs", () => {
+    const aiCase = MYSTERY_CASES.find((item) => item.expected === "ai")!;
+    const humanCase = MYSTERY_CASES.find((item) => item.expected === "human")!;
+    const bothCase = MYSTERY_CASES.find((item) => item.expected === "both")!;
+
+    assert.match(clueForCase(aiCase), /sorting and pattern spotting/i);
+    assert.match(clueForCase(humanCase), /kindness or keep a real promise/i);
+    assert.match(clueForCase(bothCase), /brainstorming part.*heart/i);
+    assert.match(clueForCase(null), /teamwork from both/i);
   });
 });

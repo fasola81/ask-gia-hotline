@@ -196,6 +196,13 @@ async function handlePrompt(
     return;
   }
 
+  if (plan.type === "skip") {
+    const { spoken } = startMysteryCase(session, { swapped: true });
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
+
   if (plan.type === "speak") {
     if (plan.storeInHistory) {
       rememberUser(session, voicePrompt);
@@ -223,7 +230,10 @@ async function handlePrompt(
     rounds: session.rounds,
     turnsInCurrentRound: session.turnsInCurrentRound,
     activeCasePrompt: session.activeCase?.prompt,
+    activeCaseExpected: session.activeCase?.expected,
+    activeCaseWhy: session.activeCase?.why,
     lastInterruptedUtterance: session.lastInterruptedUtterance || undefined,
+    recentOpeners: session.recentOpeners,
   });
   let assembled = "";
   let failed = false;

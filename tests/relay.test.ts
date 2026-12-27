@@ -143,13 +143,13 @@ describe("ConversationRelay websocket", () => {
     assert.match(joinTokens(vote1), /round 1/i);
 
     const case2 = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-    assert.match(joinTokens(case2), /Mystery Case number 2/);
+    assert.match(joinTokens(case2), /Case number 2/);
 
     const vote2 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
     assert.match(joinTokens(vote2), /round 2/i);
 
     const case3 = await collectTurn(socket, [{ type: "prompt", voicePrompt: "surprise me", last: true }]);
-    assert.match(joinTokens(case3), /Mystery Case number 3/);
+    assert.match(joinTokens(case3), /Case number 3/);
 
     const vote3 = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
     assert.match(joinTokens(vote3), /Official AI Detective/);
@@ -251,6 +251,56 @@ describe("ConversationRelay websocket", () => {
     ]);
     assert.match(joinTokens(msgs), /six-minute detective timer/i);
     assert.match(msgs.at(-1)?.handoffData ?? "", /max-call-duration/);
+
+    socket.close();
+    await close();
+  });
+
+  it("handles voice helpers, thinking pauses, between-round yeah, and skip end-to-end", async () => {
+    const { port, close } = await startRelay(createMockLlm());
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const case1 = await collectTurn(socket, [
+      { type: "setup", callSid: "CA_TEST_FLOW" },
+      { type: "prompt", voicePrompt: "surprise me", last: true },
+    ]);
+    assert.match(joinTokens(case1), /Mystery Case number 1/);
+
+    const pause = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "let me think", last: true },
+    ]);
+    assert.match(joinTokens(pause), /Take your time/i);
+
+    const hint = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "give me a hint", last: true },
+    ]);
+    assert.match(joinTokens(hint), /detective clue/i);
+
+    const replay = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "repeat that", last: true },
+    ]);
+    assert.match(joinTokens(replay), /Mystery Case number 1/);
+
+    const round1 = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "I pick both together", last: true },
+    ]);
+    assert.match(joinTokens(round1), /round 1/i);
+
+    const score = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "what's my score", last: true },
+    ]);
+    assert.match(joinTokens(score), /1 round, ranked Junior AI Scout/i);
+
+    const autoCase2 = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "yeah", last: true },
+    ]);
+    assert.match(joinTokens(autoCase2), /Case number 2/);
+
+    const swapped = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "skip", last: true },
+    ]);
+    assert.match(joinTokens(swapped), /No problem, fresh case!.*Case number 3/);
 
     socket.close();
     await close();

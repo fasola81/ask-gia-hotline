@@ -10,7 +10,7 @@ import {
   withRoundCheer,
 } from "../src/conversation.js";
 import { createMockLlm } from "../src/llm.js";
-import { buildSystemPrompt, detectiveRank, signOff } from "../src/prompt.js";
+import { buildSystemPrompt, detectiveRank, progressSummary, signOff } from "../src/prompt.js";
 
 describe("planTurn", () => {
   it("sends a normal job to the model", () => {
@@ -115,6 +115,72 @@ describe("session memory and game loop", () => {
     assert.equal(session.history.at(-1)?.content, "Ooh, a birthday card has");
     assert.equal(session.lastInterruptedUtterance, "Ooh, a birthday card has");
     assert.equal(session.turnsInCurrentRound, 1);
+  });
+
+  it("handles voice helpers (repeat, score, help, hint, skip) without mutating round state", () => {
+    const session = createSession("CA1");
+    assert.equal(planTurn(session, "what's my score").type, "speak");
+    assert.equal(planTurn(session, "how do I play").type, "speak");
+    assert.equal(planTurn(session, "I don't know").type, "surprise");
+    assert.equal(planTurn(session, "yeah").type, "surprise");
+
+    const { spoken } = startMysteryCase(session);
+    const repeatPlan = planTurn(session, "repeat that");
+    assert.equal(repeatPlan.type, "speak");
+    if (repeatPlan.type === "speak") {
+      assert.equal(repeatPlan.storeInHistory, false);
+      assert.equal(repeatPlan.text.includes(spoken), true);
+    }
+
+    const hintPlan = planTurn(session, "give me a hint");
+    assert.equal(hintPlan.type, "speak");
+    if (hintPlan.type === "speak") {
+      assert.equal(hintPlan.storeInHistory, false);
+      assert.match(hintPlan.text, /detective clue/i);
+    }
+
+    const pausePlan = planTurn(session, "let me think");
+    assert.equal(pausePlan.type, "speak");
+    if (pausePlan.type === "speak") {
+      assert.equal(pausePlan.storeInHistory, false);
+      assert.match(pausePlan.text, /take your time/i);
+    }
+    assert.equal(session.turnsInCurrentRound, 1);
+
+    assert.equal(planTurn(session, "skip").type, "skip");
+    assert.equal(planTurn(session, "yes").type, "llm");
+  });
+
+  it("varies Mystery Case intros and tracks recentOpeners in buildSystemPrompt", () => {
+    const session = createSession("CA1");
+    const first = startMysteryCase(session);
+    assert.match(first.spoken, /Mystery Case number 1/);
+    assert.match(first.spoken, /Press 1 for AI, 2 for Human, 3 for Both/);
+
+    const second = startMysteryCase(session, { swapped: true });
+    assert.match(second.spoken, /No problem, fresh case!/);
+    assert.match(second.spoken, /Case number 2/);
+
+    rememberAssistant(session, "Spot on, AI shines at sorting!", true, "ai");
+    rememberAssistant(session, "Brilliant thinking, humans bring kindness!", true, "human");
+    assert.deepEqual(session.recentOpeners, ["Spot on", "Brilliant thinking"]);
+
+    const prompt = buildSystemPrompt({
+      rounds: session.rounds,
+      turnsInCurrentRound: 0,
+      recentOpeners: session.recentOpeners,
+    });
+    assert.match(prompt, /avoid starting with "Spot on" or "Brilliant thinking"/);
+  });
+
+  it("formats progressSummary across round counts", () => {
+    assert.match(progressSummary(0), /just getting started/i);
+    assert.match(progressSummary(1, { ai: 1, human: 0, both: 0 }), /Only 2 more rounds/i);
+    assert.match(progressSummary(2, { ai: 1, human: 0, both: 1 }), /Only 1 more round/i);
+    assert.match(
+      progressSummary(3, { ai: 1, human: 1, both: 1 }),
+      /already earned your Official AI Detective badge/i,
+    );
   });
 
   it("formats signOff cleanly across round counts", () => {

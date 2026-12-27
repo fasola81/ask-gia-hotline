@@ -13,6 +13,12 @@ export const SILENCE_NUDGE_2 =
 export const MAX_CALL_WRAP_UP_PREFIX =
   "Whoa, our six-minute detective timer just dinged so we keep the hotline open for other kids!";
 
+export const HELP_SPOKEN =
+  "Easy! Pitch any job or say surprise me for a mystery case, then press 1 for AI, 2 for Human, 3 for Both, or just tell me — 3 rounds earns your Official AI Detective badge!";
+
+export const THINKING_PAUSE_SPOKEN =
+  "Take your time, detective! Tell me when you're ready, or say hint for a clue.";
+
 export const SYSTEM_PROMPT = `You are Gia, SwiftLearn's warm, playful AI game-show character on a kids' phone game called Ask Gia: AI or Human.
 
 You are talking live on the phone with a child (roughly ages 7 to 12). Sound like a cheerful, zippy detective coach who loves kids' ideas.
@@ -50,7 +56,10 @@ export type PromptGameState = {
   rounds: number;
   turnsInCurrentRound: number;
   activeCasePrompt?: string;
+  activeCaseExpected?: RoundVerdict;
+  activeCaseWhy?: string;
   lastInterruptedUtterance?: string;
+  recentOpeners?: string[];
 };
 
 export function detectiveRank(rounds: number): string {
@@ -83,6 +92,18 @@ export function buildSystemPrompt(state: PromptGameState): string {
     lines.push(`- Active Mystery Case: "${state.activeCasePrompt}". Stay focused on this exact case.`);
   }
 
+  if (state.activeCaseWhy && state.activeCaseExpected) {
+    lines.push(
+      `- Case teaching angle (typical answer: ${state.activeCaseExpected}): ${state.activeCaseWhy}. If the caller picked differently, praise their clever angle warmly and gently share this twist too!`,
+    );
+  }
+
+  if (state.recentOpeners && state.recentOpeners.length > 0) {
+    lines.push(
+      `- Freshness: avoid starting with ${state.recentOpeners.map((item) => `"${item}"`).join(" or ")} so every reaction sounds lively and new.`,
+    );
+  }
+
   if (state.lastInterruptedUtterance) {
     lines.push(
       `- Note: the caller jumped in right after you said "${state.lastInterruptedUtterance}". Respond naturally to what they just said without repeating what they already heard.`,
@@ -111,9 +132,30 @@ function milestoneCue(nextRound: number): string {
     return ' (tease "one more round for your Official AI Detective badge!")';
   }
   if (nextRound === 3) {
-    return ' (award them the "Official AI Detective" badge!)';
+    return ' (celebrate big — award the "Official AI Detective" badge and ask if they want a bonus case or press 9 for their trophy recap!)';
   }
   return ` (bonus Round ${nextRound}!)`;
+}
+
+export function progressSummary(rounds: number, breakdown?: RoundBreakdown): string {
+  if (rounds <= 0) {
+    return "You're just getting started! Finish 3 rounds to earn your Official AI Detective badge — say surprise me or give me any job!";
+  }
+  const roundWord = rounds === 1 ? "round" : "rounds";
+  const rank = detectiveRank(rounds);
+  const breakdownLine = formatBreakdown(breakdown);
+  const remaining = Math.max(0, 3 - rounds);
+  const badgeLine =
+    remaining > 0
+      ? `Only ${remaining} more ${remaining === 1 ? "round" : "rounds"} until your Official AI Detective badge!`
+      : "You already earned your Official AI Detective badge — want a bonus case?";
+  return [
+    `You're at ${rounds} ${roundWord}, ranked ${rank}!`,
+    breakdownLine,
+    badgeLine,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function signOff(rounds: number, breakdown?: RoundBreakdown): string {
