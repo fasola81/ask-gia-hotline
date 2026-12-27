@@ -32,9 +32,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     twilioAccountSid: env.TWILIO_ACCOUNT_SID?.trim() ?? "",
     twilioAuthToken,
     geminiApiKey: env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim() || "",
-    geminiModel: env.GEMINI_MODEL?.trim() || "gemini-helium",
+    geminiModel: env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
     ttsProvider: env.TTS_PROVIDER?.trim() || "ElevenLabs",
-    ttsVoice: env.TTS_VOICE?.trim() || "UgBBYS2sOqTuMpoF3BR0-v4",
+    ttsVoice: env.TTS_VOICE?.trim() || "cgSgspJ2msm6clMCkdW9-v4",
     requireTwilioSignature,
     phoneNumber: "+1 908 317 3744",
   };

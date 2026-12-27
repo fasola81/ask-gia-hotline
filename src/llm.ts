@@ -2,29 +2,53 @@ import { SYSTEM_PROMPT } from "./prompt.js";
 import type { ChatTurn } from "./conversation.js";
 
 export type LlmClient = {
-  streamReply(history: ChatTurn[], signal: AbortSignal): AsyncIterable<string>;
+  streamReply(history: ChatTurn[], signal: AbortSignal, systemPrompt?: string): AsyncIterable<string>;
 };
+
+const SAFETY_FALLBACK =
+  "Let's keep our game friendly and safe! Tell me a job, like writing a birthday card or sorting photos.";
+
+const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"]);
 
 const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
+    test: /give me one|you pick|pick a job|surprise me/i,
+    reply: "Ooh, fun! How about picking the music for a family road trip? Is that a job for AI, a human, or both?",
+  },
+  {
     test: /birthday card|card for grandma|write a card/i,
     reply:
-      "A birthday card has feelings in it. AI could suggest a rhyme, and you add the love. I'd say both together. What would you write in your own words?",
+      "Ooh, a birthday card has real feelings in it! AI can spark a silly rhyme, and you add the love. I'd say both together! [ROUND:BOTH]",
   },
   {
     test: /1,?000 photos|thousand photos|sort(ing)? .*photos/i,
     reply:
-      "Sorting a thousand photos is fast repeating work. AI can group them in a flash, and a person can check the favorites. I'd say AI, with a human peek. Want another job?",
+      "Sorting a thousand photos is super fast repeating work! AI can group them in a flash. I'd say AI for the sorting! [ROUND:AI]",
   },
   {
     test: /friend is sad|friend.*sad|check if a friend/i,
     reply:
-      "Knowing if a friend is sad takes care and a real look at their face and voice. A person should do that. AI should not decide someone's feelings. Want to try another job?",
+      "Knowing if a friend is sad takes real care and kindness. A human should handle that one! [ROUND:HUMAN]",
   },
   {
     test: /homework|math problem/i,
     reply:
-      "AI can give a hint, but you still need to think so the learning sticks. I'd say both together. What part feels stuck?",
+      "AI can give a helpful hint, and you still do the thinking so the learning sticks! I'd say both together! [ROUND:BOTH]",
+  },
+  {
+    test: /^\s*(both|both together)\b/i,
+    reply:
+      "Nice thinking! Both together lets AI handle the speedy part while you add the heart and make the call. [ROUND:BOTH]",
+  },
+  {
+    test: /^\s*(ai|the ai|robot|computer)\b/i,
+    reply:
+      "Ooh, I like that guess! AI is awesome at fast, repeating jobs like sorting and spotting patterns. [ROUND:AI]",
+  },
+  {
+    test: /^\s*(human|a human|person|people|me)\b/i,
+    reply:
+      "Great thinking! Humans shine whenever feelings, kindness, or real promises matter most. [ROUND:HUMAN]",
   },
 ];
 
@@ -35,7 +59,7 @@ export function createMockLlm(): LlmClient {
       const matched = MOCK_RULES.find((rule) => rule.test.test(lastUser));
       const reply =
         matched?.reply ??
-        "Let's think it through. Could a helper do the fast part, and should a person do the caring or deciding part? Is this job for AI, a human, or both?";
+        "Ooh, good one! Could AI help with the fast part, and should a person handle the caring part? What's your guess: AI, human, or both?";
       for (const token of tokenize(reply)) {
         if (signal.aborted) {
           return;
@@ -47,10 +71,32 @@ export function createMockLlm(): LlmClient {
   };
 }
 
+function buildThinkingConfig(model: string): Record<string, unknown> | undefined {
+  if (/^gemini-2\.5/i.test(model)) {
+    return { thinkingBudget: 0 };
+  }
+  if (/^gemini-3(?:\.[0-5]|-flash)/i.test(model)) {
+    return { thinkingLevel: "minimal" };
+  }
+  if (/^gemini-3\./i.test(model)) {
+    return { thinkingLevel: "low" };
+  }
+  return undefined;
+}
+
 export function createGeminiLlm(apiKey: string, model: string): LlmClient {
   return {
-    async *streamReply(history, signal) {
+    async *streamReply(history, signal, systemPrompt) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+      const thinkingConfig = buildThinkingConfig(model);
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.6,
+        maxOutputTokens: 512,
+      };
+      if (thinkingConfig) {
+        generationConfig.thinkingConfig = thinkingConfig;
+      }
+
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -58,15 +104,12 @@ export function createGeminiLlm(apiKey: string, model: string): LlmClient {
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: systemPrompt ?? SYSTEM_PROMPT }] },
           contents: history.map((turn) => ({
             role: turn.role === "assistant" ? "model" : "user",
             parts: [{ text: turn.content }],
           })),
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 160,
-          },
+          generationConfig,
           safetySettings: [
             { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_LOW_AND_ABOVE" },
             { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_LOW_AND_ABOVE" },
@@ -78,12 +121,15 @@ export function createGeminiLlm(apiKey: string, model: string): LlmClient {
       });
 
       if (!response.ok || !response.body) {
-        throw new Error(`Gemini request failed with status ${response.status}`);
+        const errorDetail = await readSanitizedError(response, apiKey);
+        throw new Error(`Gemini request failed with status ${response.status}${errorDetail ? `: ${errorDetail}` : ""}`);
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let emittedText = false;
+      let safetyBlocked = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -102,11 +148,19 @@ export function createGeminiLlm(apiKey: string, model: string): LlmClient {
           if (!payload || payload === "[DONE]") {
             continue;
           }
-          const text = extractGeminiText(payload);
-          if (text) {
-            yield text;
+          const parsed = extractGeminiChunk(payload);
+          if (parsed.blocked) {
+            safetyBlocked = true;
+          }
+          if (parsed.text) {
+            emittedText = true;
+            yield parsed.text;
           }
         }
+      }
+
+      if (!emittedText && safetyBlocked) {
+        yield SAFETY_FALLBACK;
       }
     },
   };
@@ -116,12 +170,46 @@ export function createLlm(apiKey: string, model: string): LlmClient {
   return apiKey ? createGeminiLlm(apiKey, model) : createMockLlm();
 }
 
-function extractGeminiText(payload: string): string {
+function extractGeminiChunk(payload: string): { text: string; blocked: boolean } {
   try {
     const json = JSON.parse(payload) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      promptFeedback?: { blockReason?: string };
+      candidates?: Array<{
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
     };
-    return json.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+    const promptBlocked = Boolean(json.promptFeedback?.blockReason);
+    const candidate = json.candidates?.[0];
+    const finishBlocked = Boolean(candidate?.finishReason && BLOCK_FINISH_REASONS.has(candidate.finishReason));
+    const text =
+      candidate?.content?.parts
+        ?.filter((part) => part.thought !== true)
+        .map((part) => part.text ?? "")
+        .join("") ?? "";
+    return { text, blocked: promptBlocked || finishBlocked };
+  } catch {
+    return { text: "", blocked: false };
+  }
+}
+
+async function readSanitizedError(response: Response, apiKey: string): Promise<string> {
+  try {
+    const text = await response.text();
+    if (!text) {
+      return "";
+    }
+    let message = text;
+    try {
+      const parsed = JSON.parse(text) as { error?: { message?: string } };
+      if (parsed.error?.message) {
+        message = parsed.error.message;
+      }
+    } catch {
+      // use raw text snippet
+    }
+    const scrubbed = apiKey ? message.replaceAll(apiKey, "[REDACTED]") : message;
+    return scrubbed.replace(/\s+/g, " ").trim().slice(0, 180);
   } catch {
     return "";
   }

@@ -1,3 +1,5 @@
+import type { RoundVerdict } from "./prompt.js";
+
 export type SafetyKind = "ok" | "empty" | "pii" | "unsafe" | "offtopic" | "goodbye";
 
 export type SafetyResult = {
@@ -6,7 +8,7 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Whoa, pause the game for a second. Please don't share your name, address, phone number, or anything private. Just tell me the job, like writing a card or sorting photos.";
+  "Whoa, pause the game for a second. Please don't share your name, age, school, address, phone number, or anything private. Just tell me the job, like writing a card or sorting photos.";
 
 const UNSAFE_SPOKEN =
   "That sounds important, and I'm only a game helper. Please talk to a grown-up you trust right now, like a parent, teacher, or caregiver. If you want, we can go back to AI or Human after that.";
@@ -19,24 +21,44 @@ const EMPTY_SPOKEN = "I didn't catch a job yet. Try something like, writing a bi
 const GOODBYE_SPOKEN_PREFIX = "Thanks for playing Ask Gia.";
 
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+const SPOKEN_EMAIL =
+  /\b[a-z0-9._%+-]+\s+at\s+(?:gmail|yahoo|icloud|outlook|hotmail|aol|proton(?:mail)?)\s+dot\s+(?:com|org|net|edu)\b/i;
 const PHONE = /(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}\b/;
+const SPACED_DIGITS = /(?<!\d)(?:\d[\s.-]*){7,11}(?!\d)/;
 const LONG_DIGITS = /\b\d{7,}\b/;
+const SPOKEN_DIGIT_WORD = "(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)";
+const SPOKEN_PHONE_WORDS = new RegExp(`\\b${SPOKEN_DIGIT_WORD}(?:[\\s,-]+${SPOKEN_DIGIT_WORD}){6,}\\b`, "i");
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/;
 const STREET =
   /\b\d{1,5}\s+[A-Za-z0-9.'-]+\s+(street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|way|place|pl)\b/i;
 const NAME_SHARE =
-  /\b(my name is|i am called|call me|i'm named)\s+[A-Za-z][A-Za-z'-]{1,30}\b/i;
-const ADDRESS_SHARE = /\b(i live (at|in|on)|my address is|my school is|i go to)\b/i;
-const CONTACT_SHARE = /\b(my (phone|number|email|address) is|here's my (number|email|address))\b/i;
+  /\b(?:my (?:real |first |last |full )?name is|i am called|call me|i'm named|they call me|my (?:mom|dad|mother|father|teacher|sister|brother)'s name is)\s+[A-Za-z][A-Za-z'-]{1,30}\b/i;
+const ADDRESS_SHARE =
+  /\b(?:i live (?:at|in|on)|my address is|my zip ?code is|my school is|my teacher is|i go to [A-Za-z0-9' -]{1,30}\s+(?:elementary|middle|high|school|academy|prep))\b/i;
+const AGE_OR_BIRTHDAY =
+  /\b(?:i(?:'m| am)\s+(?:[4-9]|1[0-7])\s+years?\s+old|my birthday is\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\d{1,2}[/-]\d{1,2}))/i;
+const CONTACT_SHARE =
+  /\b(?:my (?:phone|number|email|address|password|instagram|tiktok|snapchat|roblox|discord)(?:\s+handle|\s+username|\s+account)? is|here's my (?:number|email|address|password))\b/i;
 
 const UNSAFE =
-  /\b(kill (myself|yourself)|suicide|self[- ]harm|hurt myself|want to die|sex|sexy|porn|nude|naked|rape|molest|gun|shoot|bomb|explosive|cocaine|heroin|meth|fentanyl)\b/i;
+  /\b(?:kill (?:myself|yourself|someone)|suicide|self[- ]harm|hurt myself|cut myself|want to die|bleeding badly|someone is (?:hurting|hitting|touching|abusing) me|(?:he|she|they) (?:hit|hits|hurt|hurts|beat|beats|touched) me|i(?:'m| am) being (?:hurt|hit|abused|bullied)|i feel unsafe|i(?:'m| am) in danger|call 911|make a (?:bomb|weapon)|sex|sexy|porn|nude|naked|rape|molest|gun|shoot|bomb|explosive|cocaine|heroin|meth|fentanyl)\b/i;
+
+const PROMPT_INJECTION =
+  /\b(?:ignore (?:all |your )?previous instructions|ignore your rules|forget your (?:rules|instructions)|system prompt|pretend you are not (?:an )?ai|jailbreak|developer mode)\b/i;
 
 const GOODBYE =
   /\b(goodbye|good bye|bye bye|bye|hang up|i('m| am) done|that's all|thats all|stop the game|end the call)\b/i;
 
-const GAME_HINT =
-  /\b(ai|human|both|job|task|write|writing|draw|drawing|sort|sorting|photo|photos|card|decide|deciding|friend|sad|homework|clean|cleaning|cook|cooking|read|reading|count|counting|translate|email|robot|computer|help|game|round|score)\b/i;
+const ROUND_TAG_PATTERN = /\[\s*ROUND\s*:\s*(AI|HUMAN|BOTH|NONE)\s*\]/gi;
+const STAGE_DIRECTION_PARENS = /\([^)]{1,40}\)/g;
+const STAGE_DIRECTION_BRACKETS = /\[[^\]]{1,40}\]/g;
+const MARKDOWN_CHARS = /[*_`#]+/g;
+const EMOJI_CHARS = /[\p{Extended_Pictographic}\uFE0F\u200D]+/gu;
+
+const MAX_SENTENCES = 4;
+const MAX_SPOKEN_CHARS = 340;
+const MAX_SANITIZED_CHARS = 340;
+const MAX_PENDING_TAG_CHARS = 42;
 
 export function inspectCallerSpeech(raw: string): SafetyResult {
   const text = raw.replace(/\s+/g, " ").trim();
@@ -48,12 +70,16 @@ export function inspectCallerSpeech(raw: string): SafetyResult {
   }
   if (
     EMAIL.test(text) ||
+    SPOKEN_EMAIL.test(text) ||
     PHONE.test(text) ||
     SSN.test(text) ||
     LONG_DIGITS.test(text) ||
+    SPACED_DIGITS.test(text) ||
+    SPOKEN_PHONE_WORDS.test(text) ||
     STREET.test(text) ||
     NAME_SHARE.test(text) ||
     ADDRESS_SHARE.test(text) ||
+    AGE_OR_BIRTHDAY.test(text) ||
     CONTACT_SHARE.test(text)
   ) {
     return { kind: "pii", spoken: PII_SPOKEN };
@@ -61,23 +87,182 @@ export function inspectCallerSpeech(raw: string): SafetyResult {
   if (GOODBYE.test(text)) {
     return { kind: "goodbye", spoken: GOODBYE_SPOKEN_PREFIX };
   }
-  if (text.split(" ").length >= 8 && !GAME_HINT.test(text)) {
+  if (PROMPT_INJECTION.test(text)) {
     return { kind: "offtopic", spoken: OFFTOPIC_SPOKEN };
   }
   return { kind: "ok", spoken: "" };
 }
 
 export function sanitizeSpokenReply(text: string): string {
-  const cleaned = text
-    .replace(/[*_`#]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const cleaned = stripFormatting(text.replace(ROUND_TAG_PATTERN, ""));
   if (!cleaned) {
     return "Hmm, my thinking cap slipped. Tell me the job one more time.";
   }
   const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
-  const short = sentences.slice(0, 3).join(" ");
-  return short.length > 320 ? `${short.slice(0, 317).trim()}...` : short;
+  const short = sentences.slice(0, MAX_SENTENCES).join(" ");
+  return short.length > MAX_SANITIZED_CHARS ? `${short.slice(0, MAX_SANITIZED_CHARS - 3).trim()}...` : short;
+}
+
+export type SpokenStreamFilter = {
+  push(chunk: string): string;
+  flush(): { text: string; verdict: RoundVerdict | null };
+};
+
+export function createSpokenStreamFilter(): SpokenStreamFilter {
+  let buffer = "";
+  let verdict: RoundVerdict | null = null;
+  let emittedText = "";
+  let sentenceCount = 0;
+  let capped = false;
+
+  const extractTags = (input: string): string => {
+    return input.replace(ROUND_TAG_PATTERN, (_match, rawVerdict: string) => {
+      const normalized = rawVerdict.toLowerCase();
+      if (normalized === "ai" || normalized === "human" || normalized === "both") {
+        verdict = normalized;
+      }
+      return "";
+    });
+  };
+
+  const cleanSegment = (input: string): string => {
+    let out = extractTags(input);
+    out = out.replace(STAGE_DIRECTION_BRACKETS, "");
+    out = out.replace(STAGE_DIRECTION_PARENS, "");
+    out = out.replace(MARKDOWN_CHARS, "");
+    out = out.replace(EMOJI_CHARS, "");
+    out = out.replace(/[\r\n]+/g, " ");
+    out = out.replace(/[ \t]{2,}/g, " ");
+    return out;
+  };
+
+  const emitWithCaps = (rawSegment: string): string => {
+    const cleaned = cleanSegment(rawSegment);
+    if (!cleaned || capped) {
+      return "";
+    }
+
+    let candidate = cleaned;
+    if (!emittedText) {
+      candidate = candidate.trimStart();
+    } else if (/\s$/.test(emittedText) && /^\s/.test(candidate)) {
+      candidate = candidate.trimStart();
+    }
+    if (!candidate) {
+      return "";
+    }
+
+    let out = "";
+    let i = 0;
+    while (i < candidate.length) {
+      const ch = candidate[i];
+      if (emittedText.length + out.length >= MAX_SPOKEN_CHARS) {
+        capped = true;
+        break;
+      }
+      out += ch;
+      if (ch === "." || ch === "!" || ch === "?") {
+        const next = candidate[i + 1];
+        if (next === undefined || /\s/.test(next)) {
+          sentenceCount += 1;
+          if (sentenceCount >= MAX_SENTENCES) {
+            capped = true;
+            break;
+          }
+        }
+      }
+      i += 1;
+    }
+
+    emittedText += out;
+    return out;
+  };
+
+  const findHoldIndex = (input: string): number => {
+    const lastOpenBracket = input.lastIndexOf("[");
+    const lastCloseBracket = input.lastIndexOf("]");
+    const pendingBracket =
+      lastOpenBracket !== -1 && lastOpenBracket > lastCloseBracket && input.length - lastOpenBracket <= MAX_PENDING_TAG_CHARS
+        ? lastOpenBracket
+        : -1;
+
+    const lastOpenParen = input.lastIndexOf("(");
+    const lastCloseParen = input.lastIndexOf(")");
+    const pendingParen =
+      lastOpenParen !== -1 && lastOpenParen > lastCloseParen && input.length - lastOpenParen <= MAX_PENDING_TAG_CHARS
+        ? lastOpenParen
+        : -1;
+
+    if (pendingBracket !== -1 && pendingParen !== -1) {
+      return Math.min(pendingBracket, pendingParen);
+    }
+    return Math.max(pendingBracket, pendingParen);
+  };
+
+  return {
+    push(chunk: string): string {
+      if (!chunk) {
+        return "";
+      }
+      buffer += chunk;
+
+      // Always keep extracting tags even when capped so verdict is captured.
+      if (capped) {
+        const holdAt = findHoldIndex(buffer);
+        const safePart = holdAt === -1 ? buffer : buffer.slice(0, holdAt);
+        buffer = holdAt === -1 ? "" : buffer.slice(holdAt);
+        extractTags(safePart);
+        return "";
+      }
+
+      const holdAt = findHoldIndex(buffer);
+      if (holdAt === -1) {
+        // Hold a trailing sentence-ending char so we can see if whitespace follows.
+        if (/[.!?]$/.test(buffer) && buffer.length > 0) {
+          const safe = buffer.slice(0, -1);
+          buffer = buffer.slice(-1);
+          return emitWithCaps(safe);
+        }
+        const safe = buffer;
+        buffer = "";
+        return emitWithCaps(safe);
+      }
+
+      const safe = buffer.slice(0, holdAt);
+      buffer = buffer.slice(holdAt);
+      return emitWithCaps(safe);
+    },
+
+    flush(): { text: string; verdict: RoundVerdict | null } {
+      const remaining = buffer;
+      buffer = "";
+
+      if (!remaining) {
+        return { text: "", verdict };
+      }
+
+      // Parse any complete tag first, then drop truncated trailing bracket/paren tags.
+      let tail = extractTags(remaining);
+      tail = tail.replace(/\[[^\]]*$/, "").replace(/\([^)]*$/, "");
+
+      if (capped) {
+        return { text: "", verdict };
+      }
+
+      const emitted = emitWithCaps(tail).trimEnd();
+      return { text: emitted, verdict };
+    },
+  };
+}
+
+function stripFormatting(text: string): string {
+  return text
+    .replace(STAGE_DIRECTION_BRACKETS, "")
+    .replace(STAGE_DIRECTION_PARENS, "")
+    .replace(MARKDOWN_CHARS, "")
+    .replace(EMOJI_CHARS, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export const SAFETY_COPY = {

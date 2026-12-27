@@ -143,9 +143,9 @@ ngrok http 8080
 | `TWILIO_AUTH_TOKEN` | Yes for live Twilio | Validates `X-Twilio-Signature` on the webhook and WebSocket handshake |
 | `GEMINI_API_KEY` | Yes for live Gia | Google Gemini API key. If empty, mock Gia is used. |
 | `GOOGLE_API_KEY` | No | Alias used only when `GEMINI_API_KEY` is empty. |
-| `GEMINI_MODEL` | No | Defaults to `gemini-helium` |
+| `GEMINI_MODEL` | No | Defaults to `gemini-3.5-flash-lite` |
 | `TTS_PROVIDER` | No | Defaults to `ElevenLabs` through Twilio ConversationRelay |
-| `TTS_VOICE` | No | Defaults to Twilio’s `en-US` ElevenLabs voice with the v4 model |
+| `TTS_VOICE` | No | Defaults to ElevenLabs Jessica (`cgSgspJ2msm6clMCkdW9-v4`) on the v4 model |
 | `PORT` | No | Defaults to `8080`. Cloud Run sets this automatically. |
 | `REQUIRE_TWILIO_SIGNATURE` | No | `1` forces signature checks. If unset, checks turn on when an auth token is present. |
 | `GCP_PROJECT_ID` | Deploy only | Google Cloud project for `npm run deploy` |

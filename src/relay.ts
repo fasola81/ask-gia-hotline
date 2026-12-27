@@ -2,6 +2,7 @@ import type { WebSocket } from "ws";
 import {
   applyInterrupt,
   createSession,
+  nextDtmfHint,
   planTurn,
   rememberAssistant,
   rememberUser,
@@ -9,7 +10,8 @@ import {
   type SessionState,
 } from "./conversation.js";
 import type { LlmClient } from "./llm.js";
-import { signOff } from "./prompt.js";
+import { buildSystemPrompt, signOff } from "./prompt.js";
+import { createSpokenStreamFilter } from "./safety.js";
 
 type RelaySocket = WebSocket & { callSid?: string };
 
@@ -78,15 +80,11 @@ async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): 
     const digit = String(message.digit ?? "");
     if (digit === "9") {
       abortTurn(callSid);
-      speak(socket, signOff(session.rounds), true);
+      speak(socket, signOff(session.rounds, session.verdicts), true);
       endSession(socket, "caller-dtmf-goodbye");
     } else if (digit === "1") {
       abortTurn(callSid);
-      speak(
-        socket,
-        "Tell me a job, like writing a birthday card, sorting photos, or checking if a friend is sad.",
-        true,
-      );
+      speak(socket, nextDtmfHint(session), true);
     }
     return;
   }
@@ -116,9 +114,14 @@ async function handlePrompt(
   const plan = planTurn(session, voicePrompt);
 
   if (plan.type === "speak") {
-    rememberUser(session, voicePrompt);
-    const spoken = rememberAssistant(session, plan.text, plan.countsAsRound);
-    speak(socket, spoken, true);
+    if (plan.storeInHistory) {
+      rememberUser(session, voicePrompt);
+      const spoken = rememberAssistant(session, plan.text, plan.countsAsRound);
+      speak(socket, spoken, true);
+    } else {
+      // Never store PII, unsafe inputs, or canned redirects in session history.
+      speak(socket, plan.text, true);
+    }
     if (plan.endCall) {
       endSession(socket, "caller-goodbye");
     }
@@ -130,20 +133,32 @@ async function handlePrompt(
   aborters.set(session.callSid, controller);
   session.speaking = true;
 
+  const filter = createSpokenStreamFilter();
+  const systemPrompt = buildSystemPrompt(session);
   let assembled = "";
+  let failed = false;
+
   try {
-    for await (const chunk of llm.streamReply(session.history, controller.signal)) {
+    for await (const chunk of llm.streamReply(session.history, controller.signal, systemPrompt)) {
       if (controller.signal.aborted) {
         break;
       }
-      assembled += chunk;
-      sendText(socket, chunk, false);
+      const cleaned = filter.push(chunk);
+      if (cleaned) {
+        assembled += cleaned;
+        sendText(socket, cleaned, false);
+      }
     }
   } catch (error) {
     if (!isAbort(error)) {
+      failed = true;
       logSafe("llm stream failed", error);
       assembled = "Hmm, my thinking cap slipped. Tell me the job one more time.";
       sendText(socket, assembled, false);
+    }
+  } finally {
+    if (aborters.get(session.callSid) === controller) {
+      aborters.delete(session.callSid);
     }
   }
 
@@ -152,17 +167,94 @@ async function handlePrompt(
     return;
   }
 
-  const cheered = withRoundCheer(session, assembled, true);
-  if (cheered !== assembled && cheered.startsWith(assembled)) {
-    sendText(socket, cheered.slice(assembled.length), false);
+  const flushed = filter.flush();
+  if (!failed && flushed.text) {
+    assembled += flushed.text;
+    sendText(socket, flushed.text, false);
   }
-  const spoken = rememberAssistant(session, cheered, true);
-  if (!assembled) {
-    speak(socket, spoken, true);
-  } else {
-    sendText(socket, "", true);
+
+  const trimmed = assembled.trim();
+  if (!trimmed) {
+    const fallback = rememberAssistant(
+      session,
+      "Hmm, my thinking cap slipped. Tell me the job one more time.",
+      false,
+    );
+    speak(socket, fallback, true);
+    session.speaking = false;
+    return;
   }
+
+  const guessPrompt = isGuessPromptQuestion(trimmed);
+  const mentionsRound = /\bround\s+\d+\b/i.test(trimmed);
+  let effectiveVerdict = failed ? null : flushed.verdict;
+  let countsAsRound = false;
+
+  if (!failed) {
+    if (session.turnsInCurrentRound === 0 && guessPrompt) {
+      effectiveVerdict = null;
+      countsAsRound = false;
+    } else {
+      if (effectiveVerdict === null && (session.turnsInCurrentRound >= 1 || mentionsRound) && !guessPrompt) {
+        effectiveVerdict = inferVerdict(trimmed, plan.userText);
+      }
+      countsAsRound =
+        effectiveVerdict !== null ||
+        ((session.turnsInCurrentRound >= 1 || mentionsRound) && !guessPrompt);
+    }
+  }
+
+  const cheered = withRoundCheer(session, trimmed, countsAsRound);
+  if (cheered !== trimmed) {
+    const cheer = `That's round ${session.rounds + 1}!`;
+    sendText(socket, /\s$/.test(assembled) ? cheer : ` ${cheer}`, false);
+  }
+
+  rememberAssistant(session, cheered, countsAsRound, effectiveVerdict ?? undefined);
+  sendText(socket, "", true);
   session.speaking = false;
+}
+
+function isGuessPromptQuestion(text: string): boolean {
+  if (!text.trim().endsWith("?")) {
+    return false;
+  }
+  if (/\bround\s+\d+\b/i.test(text)) {
+    return false;
+  }
+  return /\b(?:ai|human|both|could an ai|do you think|your guess)\b/i.test(text);
+}
+
+function inferVerdict(spoken: string, userText: string): "ai" | "human" | "both" | null {
+  if (
+    /\bboth together\b|\bjob for both\b|\bsay both\b|\bboth is\b|\bboth are\b|\bteamwork\b|\b(?:ai|an ai) can .{0,60}\b(?:and|but)\b.{0,40}\b(?:you|human|person)\b/i.test(
+      spoken,
+    )
+  ) {
+    return "both";
+  }
+  if (/\bjob for ai\b|\bsay ai\b|\b(?:an )?ai (?:can|is (?:great|awesome|fantastic|perfect|best))\b/i.test(spoken)) {
+    return "ai";
+  }
+  if (
+    /\bjob for a human\b|\bfor humans\b|\bsay human\b|\ba (?:human|person) should\b|\bhumans? (?:are|is) (?:best|better|great)\b/i.test(
+      spoken,
+    )
+  ) {
+    return "human";
+  }
+  if (/\b(?:spot on|nailed it|nice thinking|great thinking|exactly|you got it|totally right|yes)\b/i.test(spoken)) {
+    if (/\bboth\b/i.test(userText)) {
+      return "both";
+    }
+    if (/\bai\b/i.test(userText)) {
+      return "ai";
+    }
+    if (/\b(?:human|person)\b/i.test(userText)) {
+      return "human";
+    }
+  }
+  return null;
 }
 
 function speak(socket: RelaySocket, text: string, last: boolean): void {

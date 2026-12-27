@@ -9,6 +9,33 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# Load missing or empty variables from .env without evaluating shell code.
+if [[ -f "$ROOT/.env" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ""|\#*) continue ;;
+    esac
+    if [[ "$line" != *=* ]]; then
+      continue
+    fi
+    key="${line%%=*}"
+    val="${line#*=}"
+    key="$(printf '%s' "$key" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    if ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      continue
+    fi
+    if [[ ${#val} -ge 2 ]]; then
+      if [[ "${val:0:1}" == '"' && "${val: -1}" == '"' ]] || [[ "${val:0:1}" == "'" && "${val: -1}" == "'" ]]; then
+        val="${val:1:${#val}-2}"
+      fi
+    fi
+    if [[ -z "${!key:-}" ]]; then
+      export "${key}=${val}"
+    fi
+  done < "$ROOT/.env"
+fi
+
 PROJECT_ID="${GCP_PROJECT_ID:-}"
 REGION="${GCP_REGION:-us-central1}"
 SERVICE="${CLOUD_RUN_SERVICE:-ask-gia}"
@@ -97,7 +124,7 @@ gcloud run deploy "$SERVICE" \
   --no-use-http2 \
   --cpu-boost \
   --set-secrets "TWILIO_ACCOUNT_SID=TWILIO_ACCOUNT_SID:latest,TWILIO_AUTH_TOKEN=TWILIO_AUTH_TOKEN:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest" \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-helium},REQUIRE_TWILIO_SIGNATURE=1,TTS_PROVIDER=${TTS_PROVIDER:-ElevenLabs},TTS_VOICE=${TTS_VOICE:-UgBBYS2sOqTuMpoF3BR0-v4}" \
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite},REQUIRE_TWILIO_SIGNATURE=1,TTS_PROVIDER=${TTS_PROVIDER:-ElevenLabs},TTS_VOICE=${TTS_VOICE:-cgSgspJ2msm6clMCkdW9-v4}" \
   --quiet
 
 SERVICE_URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
@@ -113,7 +140,30 @@ gcloud run services update "$SERVICE" \
 echo "Checking /health and /voice..."
 curl -fsS "${SERVICE_URL}/health"
 echo
-TWIML="$(curl -fsS -X POST "${SERVICE_URL}/voice")"
+
+VOICE_URL="${SERVICE_URL}/voice"
+UNSIGNED_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$VOICE_URL")"
+if [[ "$UNSIGNED_STATUS" != "403" ]]; then
+  echo "Expected unsigned POST /voice to return 403, got ${UNSIGNED_STATUS}." >&2
+  exit 1
+fi
+echo "Unsigned POST /voice rejected with 403 as expected."
+
+SIGN_TOKEN="${TWILIO_AUTH_TOKEN:-}"
+if [[ -z "$SIGN_TOKEN" ]]; then
+  SIGN_TOKEN="$(gcloud secrets versions access latest --secret=TWILIO_AUTH_TOKEN --project="$PROJECT_ID")"
+fi
+TWILIO_SIG="$(printf '%s' "$SIGN_TOKEN" | node -e '
+  const fs = require("fs");
+  const crypto = require("crypto");
+  const token = fs.readFileSync(0, "utf8");
+  const url = process.argv[1];
+  process.stdout.write(crypto.createHmac("sha1", token).update(url, "utf8").digest("base64"));
+' "$VOICE_URL")"
+unset SIGN_TOKEN
+
+TWIML="$(curl -fsS -X POST -H "X-Twilio-Signature: ${TWILIO_SIG}" "$VOICE_URL")"
+unset TWILIO_SIG
 echo "$TWIML"
 EXPECTED_WS="wss://${SERVICE_URL#https://}/ws"
 if [[ "$TWIML" != *"$EXPECTED_WS"* ]]; then
