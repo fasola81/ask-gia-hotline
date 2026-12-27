@@ -269,15 +269,15 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_GREET" }));
     });
 
-    assert.match(greeting, /^Hello there, I am Gia/);
-    assert.match(greeting, /Ask a Human First/);
-    assert.match(greeting, /AI news/);
+    assert.match(greeting, /^Hello there, I am Gia from SwiftLearn dot A I/);
+    assert.match(greeting, /latest AI news/);
+    assert.match(greeting, /which tasks belong to AI/);
 
     socket.close();
     await close();
   });
 
-  it("sends a silence nudge after inactivity following the greeting", async () => {
+  it("sends at most one calm silence nudge after inactivity following the greeting", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 5,
       silenceNudgeMs: 40,
@@ -302,8 +302,40 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
     });
 
-    assert.match(seen[0] ?? "", /^Hello there, I am Gia/);
-    assert.match(nudge, /Still there\?.*AI news/i);
+    assert.match(seen[0] ?? "", /^Hello there, I am Gia from SwiftLearn dot A I/);
+    assert.match(nudge, /Take your time\. Whenever you are ready/i);
+
+    await wait(120);
+    assert.equal(seen.length, 2);
+
+    socket.close();
+    await close();
+  });
+
+  it("cancels a pending silence nudge as soon as partial caller speech arrives", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      greetingDelayMs: 5,
+      silenceNudgeMs: 60,
+      estimateSpeechMs: () => 0,
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const seen: string[] = [];
+    socket.on("message", (raw) => {
+      const msg = JSON.parse(raw.toString()) as RelayMsg;
+      if (msg.type === "text" && msg.last) {
+        seen.push(msg.token ?? "");
+      }
+    });
+
+    socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_PARTIAL" }));
+    await wait(25);
+    assert.equal(seen.length, 1);
+
+    socket.send(JSON.stringify({ type: "prompt", voicePrompt: "tell me", last: false }));
+    await wait(120);
+    assert.equal(seen.length, 1);
 
     socket.close();
     await close();

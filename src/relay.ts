@@ -19,7 +19,6 @@ import {
   buildSystemPrompt,
   MAX_CALL_WRAP_UP_PREFIX,
   SILENCE_NUDGE_1,
-  SILENCE_NUDGE_2,
   signOff,
   WELCOME_GREETING,
 } from "./prompt.js";
@@ -36,7 +35,7 @@ export type RelayOptions = {
 };
 
 const DEFAULT_GREETING_DELAY_MS = 500;
-const DEFAULT_SILENCE_NUDGE_MS = 8_000;
+const DEFAULT_SILENCE_NUDGE_MS = 20_000;
 const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
 
 const DTMF_VOTES: Record<string, string> = {
@@ -59,7 +58,7 @@ const maxCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function defaultEstimateSpeechMs(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.min(14_000, Math.max(1_500, Math.round(words * 360)));
+  return Math.min(60_000, Math.max(3_500, Math.round(words * 520) + 2_500));
 }
 
 export function getSessionCount(): number {
@@ -195,13 +194,13 @@ async function handleMessage(
   }
 
   if (type === "prompt") {
+    clearGreetingTimer(callSid);
+    clearSilenceTimer(callSid);
+    session.silenceNudges = 0;
     const last = message.last !== false;
     if (!last) {
       return;
     }
-    clearGreetingTimer(callSid);
-    clearSilenceTimer(callSid);
-    session.silenceNudges = 0;
     const voicePrompt = String(message.voicePrompt ?? "");
     await handlePrompt(socket, llm, opts, session, voicePrompt);
     return;
@@ -428,11 +427,10 @@ function scheduleSilenceNudge(
   baseGraceMs?: number,
 ): void {
   clearSilenceTimer(session.callSid);
-  if (session.silenceNudges >= 2 || socket.readyState !== socket.OPEN) {
+  if (session.silenceNudges >= 1 || socket.readyState !== socket.OPEN) {
     return;
   }
-  const extraCushion = session.silenceNudges === 1 && opts.silenceNudgeMs >= 4_000 ? 4_000 : 0;
-  const delay = (baseGraceMs ?? opts.estimateSpeechMs(lastSpokenText)) + opts.silenceNudgeMs + extraCushion;
+  const delay = (baseGraceMs ?? opts.estimateSpeechMs(lastSpokenText)) + opts.silenceNudgeMs;
   const timer = setTimeout(() => {
     silenceTimers.delete(session.callSid);
     if (socket.readyState !== socket.OPEN || session.speaking) {
@@ -442,11 +440,7 @@ function scheduleSilenceNudge(
       return;
     }
     session.silenceNudges += 1;
-    const nudge = session.silenceNudges === 1 ? SILENCE_NUDGE_1 : SILENCE_NUDGE_2;
-    speak(socket, nudge, true);
-    if (session.silenceNudges < 2) {
-      scheduleSilenceNudge(socket, session, nudge, opts);
-    }
+    speak(socket, SILENCE_NUDGE_1, true);
   }, delay);
   silenceTimers.set(session.callSid, timer);
 }

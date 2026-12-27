@@ -107,7 +107,7 @@ export function formatNewsStorySpoken(story: NewsStory, isFirst: boolean): strin
     : `Next from ${dateLabel}, a ${story.tag} story via ${story.sourceName}:`;
   const title = cleanSpokenAscii(story.title).replace(/[.!?]+$/, "");
   const why = cleanSpokenAscii(story.whyItMatters);
-  return `${intro} ${title}. ${why} Say tell me more, next story, or press 0 for a task challenge!`;
+  return `${intro} ${title}. ${why} Take your time. Would you like to hear more about this story, or hear the next one?`;
 }
 
 export function parseNewsPayload(payload: unknown): NewsStory[] {

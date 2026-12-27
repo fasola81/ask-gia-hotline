@@ -39,7 +39,7 @@ describe("news formatting & parsing", () => {
     const spoken = formatNewsStorySpoken(parsed[0]!, true);
     assert.match(spoken, /SwiftLearn dot A I news on December 24/);
     assert.match(spoken, /Safety update via Example News/);
-    assert.match(spoken, /Say tell me more, next story/);
+    assert.match(spoken, /Take your time\. Would you like to hear more about this story, or hear the next one\?/);
   });
 });
 

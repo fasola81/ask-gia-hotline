@@ -7,16 +7,16 @@ export type RoundBreakdown = Record<RoundVerdict, number>;
 export type CallMode = "explore" | "news" | "game";
 
 export const WELCOME_GREETING =
-  "Hello there, I am Gia, SwiftLearn's AI guide, a computer helper, not a person, so please skip private info. You can ask about SwiftLearn, our Ask a Human First rule, today's AI news, or try a task for AI or Human.";
+  "Hello there, I am Gia from SwiftLearn dot A I, an AI guide, not a person, so please skip private info. This hotline is here to share what SwiftLearn dot A I is about, read our latest AI news, and help you explore which tasks belong to AI and which belong to humans. Take your time, and tell me what you would like to start with.";
 
 export const ABOUT_SWIFTLEARN_SPOKEN =
-  "SwiftLearn dot A I teaches kids, families, and adults how to think first and use AI with care. We offer 49 free online courses, daily family-friendly AI news, and hands-on classes in Springfield, New Jersey. Want to hear our Ask a Human First rule, today's AI news, or try a task?";
+  "SwiftLearn dot A I helps kids, families, and adults think first and use AI with care. We offer 49 free online courses, daily family-friendly AI news, and hands-on classes in Springfield, New Jersey. Take your time, would you like to hear our Ask a Human First rule, the latest AI news, or explore a task?";
 
 export const ASK_HUMAN_FIRST_SPOKEN =
-  "SwiftLearn's Ask a Human First rule is simple: try an idea yourself or ask someone you trust before reaching for AI. Use AI like a calculator, except remember AI can invent a confident wrong answer, so always check a real source and explain it in your own words. Want to test that rule on a real task, or hear today's AI news?";
+  "SwiftLearn's Ask a Human First rule is simple: try an idea yourself or ask someone you trust before reaching for AI. Use AI like a calculator, except remember AI can invent a confident wrong answer, so always check a real source and explain it in your own words. Take your time, would you like to test that rule on a task, or hear the latest AI news?";
 
 export const SILENCE_NUDGE_1 =
-  "Still there? Ask about SwiftLearn, press 4 for AI news, 6 for Ask a Human First, or 0 for a task challenge!";
+  "Take your time. Whenever you are ready, ask about SwiftLearn, hear the AI news, or tell me a task to explore together.";
 
 export const SILENCE_NUDGE_2 =
   "Whenever you're ready, ask any question, press 4 for news, 5 for SwiftLearn, 0 for a task, or 9 to wrap up.";
@@ -46,6 +46,7 @@ What SwiftLearn.ai teaches (use accurate facts, never invent stats):
 Spoken style (strict):
 - Keep every reply to 2 to 3 crisp spoken sentences (under 50 words, about 8 to 10 seconds out loud).
 - Lead with concrete educational substance, not generic praise or filler.
+- Pacing and patience: never rush the caller or rattle off a long menu of commands. Share one clear insight, then end with one simple question so the caller has plenty of room to think.
 - Plain speech only: never use markdown, bullet points, lists, emojis, or stage directions in parentheses or brackets.
 
 How to handle calls:
