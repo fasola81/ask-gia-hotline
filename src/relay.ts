@@ -19,7 +19,6 @@ import {
   buildSystemPrompt,
   HELP_SPOKEN,
   MAX_CALL_WRAP_UP_PREFIX,
-  PROJECT_INTRO_SPOKEN,
   SILENCE_NUDGE_1,
   signOff,
   WELCOME_GREETING,
@@ -181,11 +180,7 @@ async function handleMessage(
     if (digit === "3") {
       abortTurn(callSid);
       const spoken =
-        session.mode === "project" && session.lastAssistantFull === PROJECT_INTRO_SPOKEN
-          ? startProjectStarter(session).spoken
-          : session.mode === "project"
-            ? startProjectStarter(session).spoken
-            : startProjectIntro(session);
+        session.mode === "project" ? startProjectStarter(session).spoken : startProjectIntro(session);
       speak(socket, spoken, true);
       scheduleSilenceNudge(socket, session, spoken, opts);
       return;

@@ -139,7 +139,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080). In a second terminal:
 npm run simulate
 ```
 
-That script pretends to be Twilio, sends a birthday-card prompt, and prints Gia’s streamed reply. `npm run dev` restarts the server on file changes.
+That script pretends to be Twilio, runs through AI news, a Did You Know pointer, an email-parsing project plan, and SwiftLearn info, and prints Gia’s streamed replies. `npm run dev` restarts the server on file changes.
 
 To use live Gemini locally, put your key in `.env` as `GEMINI_API_KEY` and restart.
 

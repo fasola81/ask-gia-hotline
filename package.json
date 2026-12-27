@@ -1,7 +1,7 @@
 {
   "name": "ask-gia",
   "version": "1.0.0",
-  "description": "Ask Gia: AI or Human? A kid-safe real-time voice hotline on Twilio ConversationRelay.",
+  "description": "Ask Gia: Real-time educational voice AI guide for live AI news, Did You Know pointers, and AI project planning on Twilio ConversationRelay.",
   "license": "MIT",
   "private": false,
   "type": "module",
