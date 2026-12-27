@@ -420,6 +420,70 @@ describe("ConversationRelay websocket", () => {
     socket.close();
     await close();
   });
+
+  it("searches 2-week AI news by topic without repeating already-heard stories", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      news: createStaticNewsProvider(FALLBACK_NEWS_STORIES),
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const med = await collectTurn(socket, [
+      { type: "setup", callSid: "CA_TEST_TOPIC" },
+      { type: "prompt", voicePrompt: "any news about medicine", last: true },
+    ]);
+    assert.match(joinTokens(med), /Safe Medicines/);
+
+    const next1 = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "next story", last: true },
+    ]);
+    assert.match(joinTokens(next1), /A-I Toys/);
+
+    const next2 = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "next story", last: true },
+    ]);
+    assert.match(joinTokens(next2), /South Carolina Lawmakers/);
+
+    const done = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "next story", last: true },
+    ]);
+    assert.match(joinTokens(done), /run out of recent news stories/i);
+
+    socket.close();
+    await close();
+  });
+
+  it("drops stale in-flight news responses after an interrupt", async () => {
+    const trigger: { release: () => void } = { release: () => {} };
+    const slowNews = {
+      getStories: () =>
+        new Promise<typeof FALLBACK_NEWS_STORIES>((resolve) => {
+          trigger.release = () => resolve(FALLBACK_NEWS_STORIES);
+        }),
+    };
+
+    const { port, close } = await startRelay(createMockLlm(), { news: slowNews });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    const received: RelayMsg[] = [];
+    socket.on("message", (raw) => {
+      received.push(JSON.parse(raw.toString()) as RelayMsg);
+    });
+
+    socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_STALE" }));
+    socket.send(JSON.stringify({ type: "dtmf", digit: "4" }));
+    await wait(15);
+    socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "" }));
+    await wait(15);
+    trigger.release();
+    await wait(30);
+
+    assert.equal(received.length, 0);
+
+    socket.close();
+    await close();
+  });
 });
 
 function joinTokens(messages: RelayMsg[]): string {

@@ -104,7 +104,7 @@ export function buildSystemPrompt(state: PromptGameState): string {
       `  Title: "${story.title}"`,
       `  Facts: ${story.summary}`,
       `  Why it matters: ${story.whyItMatters}`,
-      `- Ground your answer strictly in these facts and cite ${story.sourceName} if helpful. Connect it to SwiftLearn's responsible AI habits (verifying sources, human oversight). Do NOT emit any [ROUND:...] tag unless the caller switches to a task challenge.`,
+      `- Ground your answer strictly in these facts and cite ${story.sourceName} if helpful. Connect it to SwiftLearn's responsible AI habits (verifying sources, human oversight). If the caller asks whether the topic in this story should be done by AI, a human, or both, discuss it through SwiftLearn's Ask a Human First lens and end with [ROUND:AI], [ROUND:HUMAN], or [ROUND:BOTH] only if they gave a verdict.`,
     );
     return lines.join("\n");
   }

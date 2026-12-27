@@ -150,6 +150,131 @@ export function parseNewsPayload(
   return flat;
 }
 
+export function storyKey(story: NewsStory): string {
+  return `${story.date}|${story.title.trim().toLowerCase()}`;
+}
+
+const TOPIC_STOP_WORDS = new Set([
+  "any",
+  "news",
+  "about",
+  "the",
+  "for",
+  "with",
+  "from",
+  "latest",
+  "stories",
+  "story",
+  "ai",
+  "today",
+  "recent",
+  "some",
+  "tell",
+  "me",
+  "on",
+  "in",
+  "of",
+  "and",
+  "or",
+  "a",
+  "an",
+]);
+
+const TOPIC_SYNONYMS: Record<string, string[]> = {
+  school: ["education", "classroom", "classrooms", "teacher", "teachers", "student", "students"],
+  schools: ["education", "classroom", "classrooms", "teacher", "teachers", "student", "students"],
+  classroom: ["education", "school", "schools", "teacher", "teachers", "student", "students"],
+  classrooms: ["education", "school", "schools", "teacher", "teachers", "student", "students"],
+  teacher: ["education", "school", "schools", "classroom", "universities"],
+  teachers: ["education", "school", "schools", "classroom", "universities"],
+  student: ["education", "school", "schools", "classroom"],
+  students: ["education", "school", "schools", "classroom"],
+  education: ["school", "schools", "classroom", "teacher", "teachers"],
+  health: ["medicine", "medicines", "medical", "healthcare", "clinical", "patient", "doctor"],
+  doctor: ["medicine", "medicines", "medical", "healthcare", "clinical"],
+  drug: ["medicine", "medicines", "medical", "healthcare"],
+  drugs: ["medicine", "medicines", "medical", "healthcare"],
+  hospital: ["medicine", "medicines", "medical", "healthcare", "clinical"],
+  medicine: ["medical", "healthcare", "clinical", "health", "medicines"],
+  kid: ["safety", "kids", "child", "children", "parent", "parents", "family", "families", "toy", "toys"],
+  kids: ["safety", "kid", "child", "children", "parent", "parents", "family", "families", "toy", "toys"],
+  child: ["safety", "kids", "children", "parent", "parents", "family", "families", "toy", "toys"],
+  children: ["safety", "kids", "child", "parent", "parents", "family", "families", "toy", "toys"],
+  parent: ["safety", "parents", "family", "families", "kids", "toy", "toys"],
+  parents: ["safety", "parent", "family", "families", "kids", "toy", "toys"],
+  family: ["safety", "families", "parent", "parents", "kids", "toy", "toys"],
+  toy: ["safety", "toys", "parent", "parents", "chatbot"],
+  toys: ["safety", "toy", "parent", "parents", "chatbot"],
+  safety: ["safe", "guardrails", "parent", "parents", "toy", "toys"],
+};
+
+export function findMatchingNewsStory(
+  stories: NewsStory[],
+  query: string,
+  seenKeys: Set<string>,
+): NewsStory | null {
+  const rawTerms = query
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length >= 2 && !TOPIC_STOP_WORDS.has(word));
+  if (rawTerms.length === 0) {
+    return null;
+  }
+
+  const expandedTerms = new Set<string>();
+  for (const term of rawTerms) {
+    expandedTerms.add(term);
+    for (const syn of TOPIC_SYNONYMS[term] ?? []) {
+      expandedTerms.add(syn);
+    }
+  }
+
+  let best: NewsStory | null = null;
+  let bestScore = 0;
+
+  for (const story of stories) {
+    if (seenKeys.has(storyKey(story))) {
+      continue;
+    }
+    const tag = story.tag.toLowerCase();
+    const title = story.title.toLowerCase();
+    const why = story.whyItMatters.toLowerCase();
+    const summary = story.summary.toLowerCase();
+
+    let score = 0;
+    let relevant = false;
+    for (const term of expandedTerms) {
+      const isDirect = rawTerms.includes(term);
+      const weight = isDirect ? 1 : 0.75;
+      const re = new RegExp(`\\b${term}\\b`, "i");
+      if (re.test(tag)) {
+        score += 4 * weight;
+        relevant = true;
+      }
+      if (re.test(title)) {
+        score += 3 * weight;
+        relevant = true;
+      }
+      if (isDirect && re.test(why)) {
+        score += 2;
+        relevant = true;
+      }
+      if (isDirect && re.test(summary)) {
+        score += 1;
+        relevant = true;
+      }
+    }
+
+    if (relevant && score > bestScore) {
+      bestScore = score;
+      best = story;
+    }
+  }
+
+  return best;
+}
+
 export function createStaticNewsProvider(stories: NewsStory[] = FALLBACK_NEWS_STORIES): NewsProvider {
   const snapshot = stories.length > 0 ? stories : FALLBACK_NEWS_STORIES;
   return {

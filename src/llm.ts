@@ -6,7 +6,9 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Let's keep our game friendly and safe! Tell me a job, like writing a birthday card or sorting photos.";
+  "Let's keep our conversation friendly and safe! Ask about SwiftLearn, AI news, or a task for AI or Human.";
+
+const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 
 const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"]);
 
@@ -85,7 +87,40 @@ function buildThinkingConfig(model: string): Record<string, unknown> | undefined
   return undefined;
 }
 
-export function createGeminiLlm(apiKey: string, model: string): LlmClient {
+export type GeminiContent = {
+  role: "user" | "model";
+  parts: Array<{ text: string }>;
+};
+
+export function normalizeGeminiContents(history: ChatTurn[]): GeminiContent[] {
+  const contents: GeminiContent[] = [];
+  for (const turn of history) {
+    const text = turn.content.trim();
+    if (!text) {
+      continue;
+    }
+    const role: "user" | "model" = turn.role === "assistant" ? "model" : "user";
+    if (contents.length === 0 && role === "model") {
+      continue;
+    }
+    const prev = contents.at(-1);
+    if (prev && prev.role === role) {
+      const lastPart = prev.parts[0];
+      if (lastPart) {
+        lastPart.text = `${lastPart.text} ${text}`;
+      }
+    } else {
+      contents.push({ role, parts: [{ text }] });
+    }
+  }
+  return contents;
+}
+
+export function createGeminiLlm(
+  apiKey: string,
+  model: string,
+  timeoutMs: number = DEFAULT_LLM_TIMEOUT_MS,
+): LlmClient {
   return {
     async *streamReply(history, signal, systemPrompt) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
@@ -98,70 +133,101 @@ export function createGeminiLlm(apiKey: string, model: string): LlmClient {
         generationConfig.thinkingConfig = thinkingConfig;
       }
 
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt ?? SYSTEM_PROMPT }] },
-          contents: history.map((turn) => ({
-            role: turn.role === "assistant" ? "model" : "user",
-            parts: [{ text: turn.content }],
-          })),
-          generationConfig,
-          safetySettings: [
-            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_LOW_AND_ABOVE" },
-            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_LOW_AND_ABOVE" },
-            { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_LOW_AND_ABOVE" },
-            { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_LOW_AND_ABOVE" },
-          ],
-        }),
-        signal,
-      });
-
-      if (!response.ok || !response.body) {
-        const errorDetail = await readSanitizedError(response, apiKey);
-        throw new Error(`Gemini request failed with status ${response.status}${errorDetail ? `: ${errorDetail}` : ""}`);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let emittedText = false;
-      let safetyBlocked = false;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
+      const combined = new AbortController();
+      let timedOut = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const resetWatchdog = (): void => {
+        if (timer) {
+          clearTimeout(timer);
         }
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n");
-        buffer = events.pop() ?? "";
-        for (const line of events) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) {
-            continue;
+        timer = setTimeout(() => {
+          timedOut = true;
+          combined.abort();
+        }, timeoutMs);
+      };
+      const onCallerAbort = (): void => {
+        combined.abort();
+      };
+      if (signal.aborted) {
+        throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      }
+      signal.addEventListener("abort", onCallerAbort, { once: true });
+      resetWatchdog();
+
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt ?? SYSTEM_PROMPT }] },
+            contents: normalizeGeminiContents(history),
+            generationConfig,
+            safetySettings: [
+              { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_LOW_AND_ABOVE" },
+              { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_LOW_AND_ABOVE" },
+              { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_LOW_AND_ABOVE" },
+              { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_LOW_AND_ABOVE" },
+            ],
+          }),
+          signal: combined.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          const errorDetail = await readSanitizedError(response, apiKey);
+          throw new Error(`Gemini request failed with status ${response.status}${errorDetail ? `: ${errorDetail}` : ""}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let emittedText = false;
+        let safetyBlocked = false;
+
+        while (true) {
+          resetWatchdog();
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
           }
-          const payload = trimmed.slice(5).trim();
-          if (!payload || payload === "[DONE]") {
-            continue;
-          }
-          const parsed = extractGeminiChunk(payload);
-          if (parsed.blocked) {
-            safetyBlocked = true;
-          }
-          if (parsed.text) {
-            emittedText = true;
-            yield parsed.text;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split("\n");
+          buffer = events.pop() ?? "";
+          for (const line of events) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) {
+              continue;
+            }
+            const payload = trimmed.slice(5).trim();
+            if (!payload || payload === "[DONE]") {
+              continue;
+            }
+            const parsed = extractGeminiChunk(payload);
+            if (parsed.blocked) {
+              safetyBlocked = true;
+            }
+            if (parsed.text) {
+              emittedText = true;
+              yield parsed.text;
+            }
           }
         }
-      }
 
-      if (!emittedText && safetyBlocked) {
-        yield SAFETY_FALLBACK;
+        if (!emittedText && safetyBlocked) {
+          yield SAFETY_FALLBACK;
+        }
+      } catch (error) {
+        if (timedOut) {
+          throw new Error(`Gemini stream timed out after ${timeoutMs}ms`);
+        }
+        throw error;
+      } finally {
+        if (timer) {
+          clearTimeout(timer);
+        }
+        signal.removeEventListener("abort", onCallerAbort);
       }
     },
   };

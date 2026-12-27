@@ -10,7 +10,7 @@ import {
   startMysteryCase,
   withRoundCheer,
 } from "../src/conversation.js";
-import { createMockLlm } from "../src/llm.js";
+import { createMockLlm, normalizeGeminiContents } from "../src/llm.js";
 import { FALLBACK_NEWS_STORIES, NEWS_EXHAUSTED_SPOKEN } from "../src/news.js";
 import { buildSystemPrompt, progressSummary, signOff } from "../src/prompt.js";
 
@@ -39,6 +39,16 @@ describe("planTurn", () => {
 
     assert.deepEqual(planTurn(session, "AI news"), { type: "news", next: false });
     assert.deepEqual(planTurn(session, "next story"), { type: "news", next: true });
+    assert.deepEqual(planTurn(session, "any news about schools"), {
+      type: "news",
+      next: false,
+      topic: "schools",
+    });
+    assert.deepEqual(planTurn(session, "safety news"), {
+      type: "news",
+      next: false,
+      topic: "safety",
+    });
   });
 
   it("routes surprise me to mystery case mode and prioritizes PII over everything", () => {
@@ -94,13 +104,36 @@ describe("session memory, news, and game loop", () => {
       activeNewsStory: session.activeNewsStory,
     });
     assert.match(sysPrompt, /USA TODAY/);
-    assert.match(sysPrompt, /Do NOT emit any \[ROUND:/);
+    assert.match(sysPrompt, /Ask a Human First lens/);
 
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /South Carolina Lawmakers/);
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /Safe Medicines/);
     assert.equal(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), NEWS_EXHAUSTED_SPOKEN);
     assert.equal(session.mode, "explore");
     assert.equal(session.activeNewsStory, null);
+
+    const fresh = createSession("CA2");
+    assert.match(
+      presentNewsStory(fresh, FALLBACK_NEWS_STORIES, { advance: false, topic: "dinosaurs" }),
+      /did not find a SwiftLearn news story about dinosaurs/i,
+    );
+    assert.equal(fresh.mode, "explore");
+  });
+
+  it("normalizes Gemini contents by dropping leading assistant turns and merging consecutive roles", () => {
+    const normalized = normalizeGeminiContents([
+      { role: "assistant", content: "orphan greeting" },
+      { role: "user", content: "first" },
+      { role: "user", content: "second" },
+      { role: "assistant", content: "part one" },
+      { role: "assistant", content: "part two" },
+      { role: "user", content: "third" },
+    ]);
+    assert.deepEqual(normalized, [
+      { role: "user", parts: [{ text: "first second" }] },
+      { role: "model", parts: [{ text: "part one part two" }] },
+      { role: "user", parts: [{ text: "third" }] },
+    ]);
   });
 
   it("launches a task challenge and sets Beat 2 ready for keypad or voice vote", () => {

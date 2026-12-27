@@ -56,8 +56,8 @@ const MARKDOWN_CHARS = /[*_`#]+/g;
 const EMOJI_CHARS = /[\p{Extended_Pictographic}\uFE0F\u200D]+/gu;
 
 const MAX_SENTENCES = 3;
-const MAX_SPOKEN_CHARS = 320;
-const MAX_SANITIZED_CHARS = 320;
+const MAX_SPOKEN_CHARS = 360;
+const MAX_SANITIZED_CHARS = 360;
 const MAX_PENDING_TAG_CHARS = 42;
 
 export function inspectCallerSpeech(raw: string): SafetyResult {

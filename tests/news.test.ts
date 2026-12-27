@@ -4,9 +4,11 @@ import {
   cleanSpokenAscii,
   createNewsProvider,
   FALLBACK_NEWS_STORIES,
+  findMatchingNewsStory,
   formatNewsDate,
   formatNewsStorySpoken,
   parseNewsPayload,
+  storyKey,
 } from "../src/news.js";
 
 describe("news formatting & parsing", () => {
@@ -106,5 +108,23 @@ describe("createNewsProvider", () => {
     const stories = await provider.getStories();
     assert.equal(stories.length, FALLBACK_NEWS_STORIES.length);
     assert.equal(stories[0]?.sourceName, FALLBACK_NEWS_STORIES[0]?.sourceName);
+  });
+});
+
+describe("findMatchingNewsStory", () => {
+  it("matches topics using keywords and synonyms, skips seen stories, and returns null on miss", () => {
+    const seen = new Set<string>();
+    const school = findMatchingNewsStory(FALLBACK_NEWS_STORIES, "schools", seen);
+    assert.match(school?.title ?? "", /South Carolina Lawmakers/);
+
+    const medicine = findMatchingNewsStory(FALLBACK_NEWS_STORIES, "medicine", seen);
+    assert.match(medicine?.title ?? "", /Safe Medicines/);
+
+    const safety = findMatchingNewsStory(FALLBACK_NEWS_STORIES, "safety", seen);
+    assert.match(safety?.title ?? "", /AI Toys/);
+
+    seen.add(storyKey(safety!));
+    assert.equal(findMatchingNewsStory(FALLBACK_NEWS_STORIES, "AI toys", seen), null);
+    assert.equal(findMatchingNewsStory(FALLBACK_NEWS_STORIES, "dinosaurs", seen), null);
   });
 });

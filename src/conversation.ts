@@ -1,5 +1,11 @@
 import { clueForCase, isSurpriseRequest, pickMysteryCase, type MysteryCase } from "./cases.js";
-import { formatNewsStorySpoken, NEWS_EXHAUSTED_SPOKEN, type NewsStory } from "./news.js";
+import {
+  findMatchingNewsStory,
+  formatNewsStorySpoken,
+  NEWS_EXHAUSTED_SPOKEN,
+  storyKey,
+  type NewsStory,
+} from "./news.js";
 import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./safety.js";
 import {
   ABOUT_SWIFTLEARN_SPOKEN,
@@ -30,6 +36,7 @@ export type SessionState = {
   caseCount: number;
   activeCase: MysteryCase | null;
   newsIndex: number;
+  seenNewsKeys: Set<string>;
   activeNewsStory: NewsStory | null;
   lastInterruptedUtterance: string;
   recentOpeners: string[];
@@ -49,7 +56,7 @@ export type TurnPlan =
     }
   | { type: "surprise" }
   | { type: "skip" }
-  | { type: "news"; next: boolean }
+  | { type: "news"; next: boolean; topic?: string }
   | { type: "llm"; userText: string };
 
 const REPEAT_REQUEST =
@@ -68,6 +75,11 @@ const NEXT_STORY_REQUEST =
   /\b(?:next story|another story|more news|any more news|other news|next news|another news|more ai news|next headline|next update|next article|keep going with the news)\b/i;
 const NEWS_MODE_NEXT_REQUEST =
   /^\s*(?:next|next one|the next one|hear the next one|another|another one|keep going|go on|continue|more|any more|what else|skip|pass|yes|yeah|sure)(?:\s+please)?\s*[.?!]*$/i;
+const NEWS_TOPIC_REQUEST =
+  /\b(?:news|stories|story|headlines|articles?)\s+(?:about|on|for|regarding)\s+(.+?)\s*[.?!]*$/i;
+const NEWS_CATEGORY_REQUEST = /\b(safety|education|innovation)\s+news\b/i;
+const NEWS_TO_TASK_BRIDGE =
+  /\b(?:is that for ai or (?:a )?human|ai or (?:a )?human for that|turn that into a task|would you use ai for that|should ai or (?:a )?human do that)\b/i;
 const NEWS_FOLLOWUP_REQUEST =
   /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
 const ABOUT_SWIFTLEARN_REQUEST =
@@ -91,6 +103,7 @@ export function createSession(callSid: string): SessionState {
     caseCount: 0,
     activeCase: null,
     newsIndex: 0,
+    seenNewsKeys: new Set<string>(),
     activeNewsStory: null,
     lastInterruptedUtterance: "",
     recentOpeners: [],
@@ -166,8 +179,27 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     };
   }
 
+  if (session.activeNewsStory && NEWS_TO_TASK_BRIDGE.test(normalized)) {
+    session.mode = "game";
+    session.turnsInCurrentRound = 1;
+    return { type: "llm", userText: normalized };
+  }
+
   if (session.activeNewsStory && NEWS_FOLLOWUP_REQUEST.test(normalized)) {
     return { type: "llm", userText: normalized };
+  }
+
+  const topicMatch = NEWS_TOPIC_REQUEST.exec(normalized);
+  if (topicMatch?.[1]) {
+    const topic = topicMatch[1].replace(/[.,!?]+$/, "").trim();
+    if (topic) {
+      return { type: "news", next: false, topic };
+    }
+  }
+
+  const categoryMatch = NEWS_CATEGORY_REQUEST.exec(normalized);
+  if (categoryMatch?.[1]) {
+    return { type: "news", next: false, topic: categoryMatch[1].toLowerCase() };
   }
 
   if (NEXT_STORY_REQUEST.test(normalized)) {
@@ -273,31 +305,68 @@ export function startMysteryCase(
 export function presentNewsStory(
   session: SessionState,
   stories: NewsStory[],
-  advance: boolean,
+  optionsOrAdvance: boolean | { advance: boolean; topic?: string },
 ): string {
+  const options =
+    typeof optionsOrAdvance === "boolean" ? { advance: optionsOrAdvance } : optionsOrAdvance;
   const safeStories = stories.length > 0 ? stories : [];
-  if (safeStories.length === 0 || session.newsIndex >= safeStories.length) {
+
+  if (options.topic) {
+    const cleanTopic = options.topic.trim();
+    const matched = findMatchingNewsStory(safeStories, cleanTopic, session.seenNewsKeys);
+    if (!matched) {
+      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, or explore it as an AI or Human task?`;
+      session.activeNewsStory = null;
+      session.mode = "explore";
+      session.turnsInCurrentRound = 0;
+      session.lastInterruptedUtterance = "";
+      session.history.push({ role: "user", content: `News about ${cleanTopic}.` });
+      session.history.push({ role: "assistant", content: spoken });
+      session.lastAssistantFull = spoken;
+      trimHistory(session);
+      return spoken;
+    }
+    const isFirst = session.seenNewsKeys.size === 0;
+    session.seenNewsKeys.add(storyKey(matched));
+    session.newsIndex = session.seenNewsKeys.size;
+    session.mode = "news";
+    session.activeNewsStory = matched;
+    session.activeCase = null;
+    session.turnsInCurrentRound = 0;
+    session.lastInterruptedUtterance = "";
+
+    const spoken = formatNewsStorySpoken(matched, isFirst);
+    session.history.push({ role: "user", content: `News about ${cleanTopic}.` });
+    session.history.push({ role: "assistant", content: spoken });
+    session.lastAssistantFull = spoken;
+    trimHistory(session);
+    return spoken;
+  }
+
+  const nextStory = safeStories.find((item) => !session.seenNewsKeys.has(storyKey(item)));
+  if (!nextStory) {
     session.activeNewsStory = null;
     session.mode = "explore";
     session.turnsInCurrentRound = 0;
     session.lastInterruptedUtterance = "";
-    session.history.push({ role: "user", content: advance ? "Next AI news story." : "Share the latest AI news." });
+    session.history.push({ role: "user", content: options.advance ? "Next AI news story." : "Share the latest AI news." });
     session.history.push({ role: "assistant", content: NEWS_EXHAUSTED_SPOKEN });
     session.lastAssistantFull = NEWS_EXHAUSTED_SPOKEN;
     trimHistory(session);
     return NEWS_EXHAUSTED_SPOKEN;
   }
-  const story = safeStories[session.newsIndex]!;
-  const isFirst = !advance && session.newsIndex === 0;
-  session.newsIndex += 1;
+
+  const isFirst = !options.advance && session.seenNewsKeys.size === 0;
+  session.seenNewsKeys.add(storyKey(nextStory));
+  session.newsIndex = session.seenNewsKeys.size;
   session.mode = "news";
-  session.activeNewsStory = story;
+  session.activeNewsStory = nextStory;
   session.activeCase = null;
   session.turnsInCurrentRound = 0;
   session.lastInterruptedUtterance = "";
 
-  const spoken = formatNewsStorySpoken(story, isFirst);
-  session.history.push({ role: "user", content: advance ? "Next AI news story." : "Share the latest AI news." });
+  const spoken = formatNewsStorySpoken(nextStory, isFirst);
+  session.history.push({ role: "user", content: options.advance ? "Next AI news story." : "Share the latest AI news." });
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
   trimHistory(session);

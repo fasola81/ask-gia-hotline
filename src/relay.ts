@@ -52,9 +52,20 @@ const DTMF_HELP =
 
 const sessions = new Map<string, SessionState>();
 const aborters = new Map<string, AbortController>();
+const turnSeqs = new Map<string, number>();
 const greetingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const maxCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function nextTurnSeq(callSid: string): number {
+  const next = (turnSeqs.get(callSid) ?? 0) + 1;
+  turnSeqs.set(callSid, next);
+  return next;
+}
+
+function isCurrentTurn(callSid: string, seq: number): boolean {
+  return turnSeqs.get(callSid) === seq;
+}
 
 function defaultEstimateSpeechMs(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
@@ -130,6 +141,7 @@ async function handleMessage(
 
   if (type === "interrupt") {
     console.log("relay interrupt");
+    nextTurnSeq(callSid);
     clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
@@ -139,6 +151,7 @@ async function handleMessage(
   }
 
   if (type === "dtmf") {
+    const seq = nextTurnSeq(callSid);
     clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
@@ -160,6 +173,9 @@ async function handleMessage(
     if (digit === "4") {
       abortTurn(callSid);
       const stories = await opts.news.getStories();
+      if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
+        return;
+      }
       const spoken = presentNewsStory(session, stories, session.mode === "news");
       speak(socket, spoken, true);
       scheduleSilenceNudge(socket, session, spoken, opts);
@@ -222,6 +238,7 @@ async function handlePrompt(
   voicePrompt: string,
 ): Promise<void> {
   abortTurn(session.callSid);
+  const mySeq = nextTurnSeq(session.callSid);
   const plan = planTurn(session, voicePrompt);
   const wordCount = voicePrompt.trim().split(/\s+/).filter(Boolean).length;
   console.log(`relay prompt plan=${plan.type} mode=${session.mode} words=${wordCount}`);
@@ -242,7 +259,10 @@ async function handlePrompt(
 
   if (plan.type === "news") {
     const stories = await opts.news.getStories();
-    const spoken = presentNewsStory(session, stories, plan.next);
+    if (!isCurrentTurn(session.callSid, mySeq) || sessions.get(session.callSid) !== session) {
+      return;
+    }
+    const spoken = presentNewsStory(session, stories, { advance: plan.next, topic: plan.topic });
     speak(socket, spoken, true);
     scheduleSilenceNudge(socket, session, spoken, opts);
     return;
@@ -293,7 +313,7 @@ async function handlePrompt(
 
   try {
     for await (const chunk of llm.streamReply(session.history, controller.signal, systemPrompt)) {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || !isCurrentTurn(session.callSid, mySeq)) {
         break;
       }
       const cleaned = filter.push(chunk);
@@ -306,7 +326,7 @@ async function handlePrompt(
       }
     }
   } catch (error) {
-    if (!isAbort(error)) {
+    if (!isAbort(error) && isCurrentTurn(session.callSid, mySeq)) {
       failed = true;
       logSafe("llm stream failed", error);
       assembled = "Hmm, my thinking cap slipped. Try asking that one more time.";
@@ -318,7 +338,7 @@ async function handlePrompt(
     }
   }
 
-  if (controller.signal.aborted) {
+  if (controller.signal.aborted || !isCurrentTurn(session.callSid, mySeq)) {
     session.speaking = false;
     return;
   }
@@ -484,10 +504,12 @@ function clearAllTimers(callSid: string): void {
 }
 
 function cleanupCall(callSid: string): void {
+  nextTurnSeq(callSid);
   clearAllTimers(callSid);
   abortTurn(callSid);
   sessions.delete(callSid);
   aborters.delete(callSid);
+  turnSeqs.delete(callSid);
 }
 
 function isGuessPromptQuestion(text: string): boolean {
