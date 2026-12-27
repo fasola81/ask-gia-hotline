@@ -79,7 +79,7 @@
       <section>
         <h2>What you can ask (or press)</h2>
         <ul>
-          <li><strong>Live AI News (press 4):</strong> hear the latest stories from <code>swiftlearn.ai/ai-news</code> and ask “tell me more” for source-cited details.</li>
+          <li><strong>Live AI News (press 4):</strong> step through the past 2 weeks of stories from <a href="https://swiftlearn.ai/ai-news">swiftlearn.ai/ai-news</a>, ask for a specific topic (like education or privacy), or say “tell me more” for source-cited details.</li>
           <li><strong>About SwiftLearn.ai (press 5):</strong> 49 free online courses, daily family-friendly AI news, and hands-on classes in Springfield, NJ.</li>
           <li><strong>Ask a Human First (press 6):</strong> learn why we try an idea or ask a trusted person before reaching for AI — and always check real sources.</li>
           <li><strong>AI or Human challenge (press 0):</strong> test real-life tasks using voice or keypad (<strong>1</strong> AI, <strong>2</strong> Human, <strong>3</strong> Both).</li>
@@ -92,7 +92,7 @@
         <ul>
           <li>Gia is an AI voice on a phone line. A grown-up should know a child is calling.</li>
           <li>Gia asks kids not to share names, addresses, phone numbers, or other private details.</li>
-          <li>The game stays on AI-or-human jobs. Unsafe or off-topic talk is gently redirected.</li>
+          <li>Conversations stay educational and family-friendly; unsafe or off-topic talk is gently redirected.</li>
           <li>This demo does not keep a child’s name or a saved profile. Phone carriers and AI providers still process the live call.</li>
         </ul>
       </section>
@@ -101,8 +101,10 @@
         <h2>For judges</h2>
         <ul>
           <li>Track 2: Voice-First NPC, Twilio Voice AI Hackathon.</li>
-          <li>Twilio ConversationRelay handles speech, turn-taking, and interruptions.</li>
-          <li>This server returns TwiML at <code>/voice</code> and runs the Gia conversation on <code>wss://…/ws</code>.</li>
+          <li>Twilio ConversationRelay handles Deepgram speech-to-text, ElevenLabs text-to-speech, DTMF keypad navigation, turn-taking, and real-time barge-in memory.</li>
+          <li>This Cloud Run server returns TwiML at <code>/voice</code> and streams Google Gemini replies grounded in live 14-day AI news on <code>wss://…/ws</code>.</li>
+          <li>Source code: <a href="https://github.com/fasola81/ask-gia-hotline">github.com/fasola81/ask-gia-hotline</a> (MIT License)</li>
+          <li>Live news feed: <a href="https://swiftlearn.ai/ai-news">swiftlearn.ai/ai-news</a> · Learn more: <a href="https://swiftlearn.ai">SwiftLearn.ai</a></li>
         </ul>
       </section>
 

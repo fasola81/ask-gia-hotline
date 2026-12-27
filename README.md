@@ -1,78 +1,103 @@
 # Ask Gia: AI or Human?
 
+[![test](https://github.com/fasola81/ask-gia-hotline/actions/workflows/test.yml/badge.svg)](https://github.com/fasola81/ask-gia-hotline/actions/workflows/test.yml)
+
 A real-time educational voice AI hotline for kids, families, educators, and adults. Callers talk to **Gia**, SwiftLearn.ai’s AI guide, to learn about **SwiftLearn.ai**, explore the **Ask a Human First** rule, hear live stories from [`swiftlearn.ai/ai-news`](https://swiftlearn.ai/ai-news), and play the interactive **AI or Human?** task challenge.
 
 - Owner: SwiftLearn LLC ([SwiftLearn.ai](https://swiftlearn.ai)), AI-literacy education for kids and families
 - Hackathon: [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2 Voice-First NPC
 - Phone: **+1 908 317 3744**
+- Live Landing Page: [https://ask-gia-jrijyanunq-uc.a.run.app](https://ask-gia-jrijyanunq-uc.a.run.app)
 - License: [MIT](LICENSE)
 - New work started after December 1, 2026
 
 ## What happens on a call
 
-1. A child dials the Twilio number.
+1. A caller dials **+1 908 317 3744**.
 2. Twilio requests TwiML from `POST /voice`.
-3. The TwiML returns `<Connect><ConversationRelay>` pointing at `wss://YOUR_HOST/ws`.
-4. Twilio ConversationRelay handles speech-to-text, text-to-speech, turn-taking, and interruptions.
-5. This server runs the Gia conversation, streams reply tokens back to Twilio, and stops speaking when the child barges in.
+3. The server returns `<Pause length="1"/>` (so PSTN audio finishes cutting through without clipping) followed by `<Connect><ConversationRelay>` pointing at `wss://YOUR_HOST/ws`.
+4. After the WebSocket `setup` event settles for `500ms`, the server streams Gia’s welcome greeting (disclosing upfront that she is an AI, not a person, with a brief privacy reminder).
+5. Twilio ConversationRelay handles Deepgram speech-to-text, ElevenLabs text-to-speech, DTMF keypad input, turn-taking, and barge-in.
+6. This server runs local pre-LLM safety checks, routes deterministic/live-news flows or streams Google Gemini tokens back to Twilio, and stops immediately when the caller interrupts.
 
-Gia’s first line says she is an AI and asks callers to skip private info. Callers can ask or use the keypad: **`4`** live AI news (grounded in `https://swiftlearn.ai/api/ai-news`, with source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with task count & breakdown. Replies stay concise and educational (2–3 spoken sentences), with ~20-second silence check-ins, true barge-in memory, and a gentle 6-minute call guard.
+Callers can speak naturally or use the keypad: **`4`** live AI news from the past 14 days of `https://swiftlearn.ai/api/ai-news` (with keyword/synonym topic search and source-cited follow-ups), **`5`** about SwiftLearn.ai (49 free courses & Springfield, NJ classes), **`6`** the **Ask a Human First** responsible AI rule, **`0`** AI or Human task challenge (**`1`** AI, **`2`** Human, **`3`** Both), and **`9`** wrap-up with task count & breakdown. Replies stay concise and educational (2–3 spoken sentences) with unhurried caller pacing (~20-second silence wait and at most one calm check-in), true barge-in memory (`utteranceUntilInterrupt`), `A-I` wire-boundary TTS pronunciation normalization, Gemini timeout/role normalization with a stale-turn sequence guard, and a gentle 6-minute call guard.
 
 ## Architecture
 
 ```text
-Child's phone
+Caller's phone
     |
     |  PSTN
     v
 Twilio number +1 908 317 3744
     |
-    |  HTTPS POST /voice
+    |  HTTPS POST /voice  (X-Twilio-Signature validated)
     v
-Ask Gia server  ---- TwiML: <Connect><ConversationRelay url="wss://HOST/ws">
+Cloud Run: Ask Gia server  ---- TwiML: <Pause length="1"/><Connect><ConversationRelay url="wss://HOST/ws">
     ^
     |  WSS JSON: setup / prompt / interrupt / dtmf
-    |  WSS JSON: text tokens (streamed, last=true)
+    |  WSS JSON: text tokens (streamed, formatForTts -> "A-I", last=true)
     v
 Twilio ConversationRelay
-    |  STT + TTS + barge-in
+    |  Deepgram STT + ElevenLabs Jessica (flash_v2_5) TTS + DTMF + barge-in
     v
-Google Gemini (streaming)  or  local mock Gia when no API key is set
+Local safety filter -> deterministic / 14-day news cache / Google Gemini (gemini-3.5-flash-lite streaming)
+                                              ^
+                                              |  HTTPS GET (15-min TTL cache, 4s timeout)
+                                              +---- https://swiftlearn.ai/api/ai-news
 ```
 
 ```mermaid
 sequenceDiagram
-    participant Kid
+    participant Caller
     participant Twilio
-    participant Gia as Ask Gia server
-    participant LLM as Gemini or mock
-    Kid->>Twilio: Phone call
-    Twilio->>Gia: POST /voice
-    Gia-->>Twilio: ConversationRelay TwiML
+    participant Gia as Ask Gia server (Cloud Run)
+    participant News as swiftlearn.ai/api/ai-news
+    participant LLM as Gemini (or mock)
+    Caller->>Twilio: Dials +1 908 317 3744
+    Twilio->>Gia: POST /voice (signed)
+    Gia-->>Twilio: Pause 1s + ConversationRelay TwiML
     Twilio->>Gia: WSS setup
-    Twilio->>Kid: Welcome greeting (Gia is an AI)
-    Kid->>Twilio: Describes a job
-    Twilio->>Gia: prompt
-    Gia->>LLM: Stream conversation
-    LLM-->>Gia: Tokens
-    Gia-->>Twilio: text tokens
-    Twilio->>Kid: Spoken reply
-    Kid->>Twilio: Barges in
-    Twilio->>Gia: interrupt
-    Gia->>Gia: Stop the current reply
+    Note over Gia: Wait 500ms for media settle
+    Gia-->>Twilio: Stream welcome greeting (Gia is an AI)
+    Caller->>Twilio: Speech or DTMF (0/1/2/3/4/5/6/9)
+    Twilio->>Gia: prompt / dtmf
+    Gia->>Gia: Local PII & safety check (never stored)
+    alt Live AI news request
+        Gia->>News: Read 14-day cached feed / topic match
+        News-->>Gia: Story metadata & source URL
+    else Open-ended / follow-up
+        Gia->>LLM: Stream normalized history + context
+        LLM-->>Gia: Tokens (10s timeout, stale-turn guard)
+    end
+    Gia-->>Twilio: formatForTts() tokens ("A-I")
+    Twilio->>Caller: Spoken reply
+    Caller->>Twilio: Barges in
+    Twilio->>Gia: interrupt (utteranceUntilInterrupt)
+    Gia->>Gia: Abort stream & save spoken prefix
 ```
+
+## Voice Engineering & Architecture Notes
+
+Real PSTN phone testing revealed several edge cases that shaped the production pipeline:
+
+1. **Zero-clipping opening greeting:** Sending the welcome line via TwiML `welcomeGreeting` clipped on cellular cut-through and raced ElevenLabs startup. Moving to `<Pause length="1"/>` plus a post-`setup` `500ms` WebSocket settle eliminated opening clipping and static.
+2. **Reliable short caller answers:** ConversationRelay’s `echoPromptFiltering` can strip short caller words that match the AI’s previous prompt (such as *"AI"*, *"human"*, or *"explore a task"*). Disabling `echoPromptFiltering` and using `interruptSensitivity="low"` let callers answer once without repeating themselves.
+3. **Clear `"A-I"` pronunciation at the TTS boundary:** ElevenLabs `flash_v2_5` sometimes pronounced `"AI"` as `"A"`. A wire-boundary `formatForTts()` transform normalizes `AI`, `A I`, `A.I.`, and `swiftlearn.ai` to `A-I` / `SwiftLearn dot A-I` right before sending tokens to Twilio, keeping logs and LLM context clean.
+4. **Defense-in-depth safety & race guards:** Local PII, distress, and prompt-injection checks run before Gemini is ever called (`storeInHistory: false` guarantees private details never enter chat history). Outgoing LLM calls enforce normalized alternating roles, a 10-second watchdog timeout, and a per-session `turnSeq` guard so late chunks from superseded turns never talk over a newer reply.
+5. **Grounded 14-day live AI News:** `src/news.ts` fetches and caches `https://swiftlearn.ai/api/ai-news` (15-minute TTL, 4-second timeout, strict 14-day window with offline fallback). Callers can step through every recent story without repeats, search by keyword/synonym topic, and ask for source-cited educational takeaways without hallucination.
 
 ## Safety approach
 
-This hotline is for children, so the default is caution:
+Ask Gia is designed for all ages and built to be safe for kids and families:
 
-- The welcome greeting tells callers Gia is an AI, not a person.
-- Gia asks kids not to share names, addresses, phone numbers, or other private details.
-- Local safety checks catch common private-info patterns and unsafe topics **before** the model is called.
-- Unsafe talk is redirected to a trusted grown-up. Off-topic talk is steered back to the game.
-- The server does not keep a child profile, transcript archive, or caller phone number in application storage.
-- Gemini safety filters are set to block low-and-above harassment, hate, sexual, and dangerous content.
-- Twilio signature checks protect `/voice` and `/ws` when `TWILIO_AUTH_TOKEN` is set.
+- The welcome greeting tells callers upfront that Gia is an AI, not a person.
+- Gia asks callers not to share names, addresses, phone numbers, schools, or other private details.
+- Local safety checks catch common private-info patterns, unsafe topics, and prompt-injection attempts **before** the model is called, and never save them in conversation history.
+- Unsafe or distress talk is warmly redirected to a trusted grown-up or safe resource; off-topic talk is gently steered back to responsible AI and learning.
+- The server does not keep caller profiles, transcript archives, or phone numbers in application storage.
+- Gemini safety filters block low-and-above harassment, hate, sexual, and dangerous content.
+- Twilio signature checks protect `/voice`, `/voice/complete`, and `/ws` when `TWILIO_AUTH_TOKEN` is set.
 
 Carriers, Twilio, and the model provider still process the live call audio and text. Families should treat this as a supervised demo.
 
@@ -96,7 +121,7 @@ npm test
 npm run typecheck
 ```
 
-Tests cover safety filters, conversation flow, TwiML, Twilio signatures, and a fake ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
+Runs 59 unit and integration tests across 7 test files covering safety filters, conversation flow, live 14-day AI news matching, TwiML, Twilio signatures, and a simulated ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
 
 ### Mock mode
 
@@ -168,6 +193,7 @@ This deploy uses:
 - CPU always allocated, so the warm instance can answer immediately
 - HTTP/2 end-to-end disabled, which WebSockets require
 - Twilio and Gemini secrets from Secret Manager, mounted as environment variables
+- `--no-invoker-iam-check` so Twilio webhooks can invoke Cloud Run cleanly even under Google Workspace org policies that block `allUsers`, while app-level `X-Twilio-Signature` validation protects `/voice`, `/voice/complete`, and `/ws`
 
 Call state lives in memory on the instance that holds the WebSocket. `max-instances=2` is enough for a hackathon demo. A reconnect that lands on a different instance starts a fresh Gia session.
 
@@ -228,18 +254,12 @@ Use the existing SwiftLearn LLC number. Do not buy another number.
 3. Under Voice, set **A call comes in** to **Webhook**.
 4. URL: `https://YOUR_PUBLIC_HOST/voice`
 5. Method: **HTTP POST**
-6. Save, then call the number.
+6. *(Optional, recommended for judging resilience)* Set **Primary Handler Fails** to a Twilio TwiML Bin containing:
+   `<Response><Say voice="Polly.Joanna">Sorry, Gia needs a short break. Please call back in a little while.</Say><Hangup/></Response>`
+7. *(Optional, recommended)* Add an **Emergency Address** on `+1 908 317 3744` in the Twilio Console to avoid the $75 E911 fee.
+8. Save, then call the number.
 
 `PUBLIC_BASE_URL` on the server must match that public host, because TwiML tells Twilio to open `wss://YOUR_PUBLIC_HOST/ws`.
-
-## Tests
-
-```bash
-npm test
-npm run typecheck
-```
-
-Tests cover safety filters, round and interrupt logic, TwiML, Twilio signatures, and a fake ConversationRelay WebSocket session. They do not need live Twilio or Gemini credentials.
 
 ## Demo video
 
