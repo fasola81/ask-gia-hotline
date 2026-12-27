@@ -2,29 +2,73 @@ import type { WebSocket } from "ws";
 import {
   applyInterrupt,
   createSession,
-  nextDtmfHint,
   planTurn,
   rememberAssistant,
   rememberUser,
+  startMysteryCase,
   withRoundCheer,
   type SessionState,
 } from "./conversation.js";
 import type { LlmClient } from "./llm.js";
-import { buildSystemPrompt, signOff } from "./prompt.js";
+import {
+  buildSystemPrompt,
+  MAX_CALL_WRAP_UP_PREFIX,
+  SILENCE_NUDGE_1,
+  SILENCE_NUDGE_2,
+  signOff,
+  WELCOME_GREETING,
+} from "./prompt.js";
 import { createSpokenStreamFilter } from "./safety.js";
 
 type RelaySocket = WebSocket & { callSid?: string };
 
+export type RelayOptions = {
+  silenceNudgeMs?: number;
+  welcomeGraceMs?: number;
+  maxCallDurationMs?: number;
+  estimateSpeechMs?: (text: string) => number;
+};
+
+const DEFAULT_SILENCE_NUDGE_MS = 8_000;
+const DEFAULT_WELCOME_GRACE_MS = 12_000;
+const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
+
+const DTMF_VOTES: Record<string, string> = {
+  "1": "I pick AI",
+  "2": "I pick human",
+  "3": "I pick both together",
+};
+
+const DTMF_NO_ACTIVE_CASE =
+  "Nice keypad move! First give me a job, or press 0 for a mystery case, then press 1 for AI, 2 for Human, or 3 for Both.";
+
+const DTMF_HELP =
+  "Quick keypad guide: press 1 for AI, 2 for Human, 3 for Both, 0 for a mystery case, or 9 for your score and goodbye!";
+
 const sessions = new Map<string, SessionState>();
 const aborters = new Map<string, AbortController>();
+const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const maxCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function defaultEstimateSpeechMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(14_000, Math.max(1_500, Math.round(words * 360)));
+}
 
 export function getSessionCount(): number {
   return sessions.size;
 }
 
-export function attachRelay(socket: RelaySocket, llm: LlmClient): void {
+export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayOptions = {}): void {
+  const resolved: Required<RelayOptions> = {
+    silenceNudgeMs: options.silenceNudgeMs ?? DEFAULT_SILENCE_NUDGE_MS,
+    welcomeGraceMs: options.welcomeGraceMs ?? DEFAULT_WELCOME_GRACE_MS,
+    maxCallDurationMs: options.maxCallDurationMs ?? DEFAULT_MAX_CALL_DURATION_MS,
+    estimateSpeechMs: options.estimateSpeechMs ?? defaultEstimateSpeechMs,
+  };
+
   socket.on("message", (raw) => {
-    void handleMessage(socket, llm, raw.toString()).catch((error: unknown) => {
+    void handleMessage(socket, llm, resolved, raw.toString()).catch((error: unknown) => {
       logSafe("relay message failed", error);
       speak(socket, "Oops, my wires tangled. Try that job one more time.", true);
     });
@@ -32,14 +76,17 @@ export function attachRelay(socket: RelaySocket, llm: LlmClient): void {
 
   socket.on("close", () => {
     if (socket.callSid) {
-      abortTurn(socket.callSid);
-      sessions.delete(socket.callSid);
-      aborters.delete(socket.callSid);
+      cleanupCall(socket.callSid);
     }
   });
 }
 
-async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): Promise<void> {
+async function handleMessage(
+  socket: RelaySocket,
+  llm: LlmClient,
+  opts: Required<RelayOptions>,
+  raw: string,
+): Promise<void> {
   let message: Record<string, unknown>;
   try {
     message = JSON.parse(raw) as Record<string, unknown>;
@@ -57,7 +104,10 @@ async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): 
     if (message.connectionType === "reconnect" && sessions.has(callSid)) {
       return;
     }
-    sessions.set(callSid, createSession(callSid));
+    const session = createSession(callSid);
+    sessions.set(callSid, session);
+    startMaxCallTimer(socket, session, opts);
+    scheduleSilenceNudge(socket, session, WELCOME_GREETING, opts, opts.welcomeGraceMs);
     return;
   }
 
@@ -71,21 +121,44 @@ async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): 
   }
 
   if (type === "interrupt") {
+    clearSilenceTimer(callSid);
+    session.silenceNudges = 0;
     abortTurn(callSid);
     applyInterrupt(session, String(message.utteranceUntilInterrupt ?? ""));
     return;
   }
 
   if (type === "dtmf") {
+    clearSilenceTimer(callSid);
+    session.silenceNudges = 0;
     const digit = String(message.digit ?? "");
     if (digit === "9") {
       abortTurn(callSid);
       speak(socket, signOff(session.rounds, session.verdicts), true);
-      endSession(socket, "caller-dtmf-goodbye");
-    } else if (digit === "1") {
-      abortTurn(callSid);
-      speak(socket, nextDtmfHint(session), true);
+      endSession(socket, callSid, "caller-dtmf-goodbye");
+      return;
     }
+    if (digit === "0") {
+      abortTurn(callSid);
+      const { spoken } = startMysteryCase(session);
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts);
+      return;
+    }
+    const voteText = DTMF_VOTES[digit];
+    if (voteText) {
+      if (session.activeCase || session.turnsInCurrentRound > 0) {
+        await handlePrompt(socket, llm, opts, session, voteText);
+      } else {
+        abortTurn(callSid);
+        speak(socket, DTMF_NO_ACTIVE_CASE, true);
+        scheduleSilenceNudge(socket, session, DTMF_NO_ACTIVE_CASE, opts);
+      }
+      return;
+    }
+    abortTurn(callSid);
+    speak(socket, DTMF_HELP, true);
+    scheduleSilenceNudge(socket, session, DTMF_HELP, opts);
     return;
   }
 
@@ -94,8 +167,10 @@ async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): 
     if (!last) {
       return;
     }
+    clearSilenceTimer(callSid);
+    session.silenceNudges = 0;
     const voicePrompt = String(message.voicePrompt ?? "");
-    await handlePrompt(socket, llm, session, voicePrompt);
+    await handlePrompt(socket, llm, opts, session, voicePrompt);
     return;
   }
 
@@ -107,11 +182,19 @@ async function handleMessage(socket: RelaySocket, llm: LlmClient, raw: string): 
 async function handlePrompt(
   socket: RelaySocket,
   llm: LlmClient,
+  opts: Required<RelayOptions>,
   session: SessionState,
   voicePrompt: string,
 ): Promise<void> {
   abortTurn(session.callSid);
   const plan = planTurn(session, voicePrompt);
+
+  if (plan.type === "surprise") {
+    const { spoken } = startMysteryCase(session);
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
 
   if (plan.type === "speak") {
     if (plan.storeInHistory) {
@@ -123,7 +206,9 @@ async function handlePrompt(
       speak(socket, plan.text, true);
     }
     if (plan.endCall) {
-      endSession(socket, "caller-goodbye");
+      endSession(socket, session.callSid, "caller-goodbye");
+    } else {
+      scheduleSilenceNudge(socket, session, plan.text, opts);
     }
     return;
   }
@@ -134,7 +219,12 @@ async function handlePrompt(
   session.speaking = true;
 
   const filter = createSpokenStreamFilter();
-  const systemPrompt = buildSystemPrompt(session);
+  const systemPrompt = buildSystemPrompt({
+    rounds: session.rounds,
+    turnsInCurrentRound: session.turnsInCurrentRound,
+    activeCasePrompt: session.activeCase?.prompt,
+    lastInterruptedUtterance: session.lastInterruptedUtterance || undefined,
+  });
   let assembled = "";
   let failed = false;
 
@@ -182,6 +272,7 @@ async function handlePrompt(
     );
     speak(socket, fallback, true);
     session.speaking = false;
+    scheduleSilenceNudge(socket, session, fallback, opts);
     return;
   }
 
@@ -206,13 +297,92 @@ async function handlePrompt(
 
   const cheered = withRoundCheer(session, trimmed, countsAsRound);
   if (cheered !== trimmed) {
-    const cheer = `That's round ${session.rounds + 1}!`;
-    sendText(socket, /\s$/.test(assembled) ? cheer : ` ${cheer}`, false);
+    const suffix =
+      cheered.startsWith(trimmed) ? cheered.slice(trimmed.length).trimStart() : `That's round ${session.rounds + 1}!`;
+    sendText(socket, /\s$/.test(assembled) ? suffix : ` ${suffix}`, false);
   }
 
   rememberAssistant(session, cheered, countsAsRound, effectiveVerdict ?? undefined);
   sendText(socket, "", true);
   session.speaking = false;
+  scheduleSilenceNudge(socket, session, cheered, opts);
+}
+
+function startMaxCallTimer(
+  socket: RelaySocket,
+  session: SessionState,
+  opts: Required<RelayOptions>,
+): void {
+  if (maxCallTimers.has(session.callSid)) {
+    return;
+  }
+  const timer = setTimeout(() => {
+    maxCallTimers.delete(session.callSid);
+    if (socket.readyState !== socket.OPEN) {
+      return;
+    }
+    clearSilenceTimer(session.callSid);
+    abortTurn(session.callSid);
+    const wrapUp = `${MAX_CALL_WRAP_UP_PREFIX} ${signOff(session.rounds, session.verdicts)}`;
+    speak(socket, wrapUp, true);
+    endSession(socket, session.callSid, "max-call-duration");
+  }, opts.maxCallDurationMs);
+  maxCallTimers.set(session.callSid, timer);
+}
+
+function scheduleSilenceNudge(
+  socket: RelaySocket,
+  session: SessionState,
+  lastSpokenText: string,
+  opts: Required<RelayOptions>,
+  baseGraceMs?: number,
+): void {
+  clearSilenceTimer(session.callSid);
+  if (session.silenceNudges >= 2 || socket.readyState !== socket.OPEN) {
+    return;
+  }
+  const extraCushion = session.silenceNudges === 1 && opts.silenceNudgeMs >= 4_000 ? 4_000 : 0;
+  const delay = (baseGraceMs ?? opts.estimateSpeechMs(lastSpokenText)) + opts.silenceNudgeMs + extraCushion;
+  const timer = setTimeout(() => {
+    silenceTimers.delete(session.callSid);
+    if (socket.readyState !== socket.OPEN || session.speaking) {
+      return;
+    }
+    if (sessions.get(session.callSid) !== session) {
+      return;
+    }
+    session.silenceNudges += 1;
+    const nudge = session.silenceNudges === 1 ? SILENCE_NUDGE_1 : SILENCE_NUDGE_2;
+    speak(socket, nudge, true);
+    if (session.silenceNudges < 2) {
+      scheduleSilenceNudge(socket, session, nudge, opts);
+    }
+  }, delay);
+  silenceTimers.set(session.callSid, timer);
+}
+
+function clearSilenceTimer(callSid: string): void {
+  const timer = silenceTimers.get(callSid);
+  if (timer) {
+    clearTimeout(timer);
+    silenceTimers.delete(callSid);
+  }
+}
+
+function clearAllTimers(callSid: string): void {
+  clearSilenceTimer(callSid);
+  const maxTimer = maxCallTimers.get(callSid);
+  if (maxTimer) {
+    clearTimeout(maxTimer);
+    maxCallTimers.delete(callSid);
+  }
+}
+
+function cleanupCall(callSid: string): void {
+  clearAllTimers(callSid);
+  abortTurn(callSid);
+  sessions.delete(callSid);
+  aborters.delete(callSid);
 }
 
 function isGuessPromptQuestion(text: string): boolean {
@@ -275,7 +445,8 @@ function sendText(socket: RelaySocket, token: string, last: boolean): void {
   );
 }
 
-function endSession(socket: RelaySocket, reason: string): void {
+function endSession(socket: RelaySocket, callSid: string, reason: string): void {
+  clearAllTimers(callSid);
   if (socket.readyState !== socket.OPEN) {
     return;
   }

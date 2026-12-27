@@ -8,15 +8,15 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Whoa, pause the game for a second. Please don't share your name, age, school, address, phone number, or anything private. Just tell me the job, like writing a card or sorting photos.";
+  "Whoa, secret-agent rule! Never share real names, ages, schools, addresses, or phone numbers on the phone. Let's jump back to our game — tell me a job, or say surprise me!";
 
 const UNSAFE_SPOKEN =
-  "That sounds important, and I'm only a game helper. Please talk to a grown-up you trust right now, like a parent, teacher, or caregiver. If you want, we can go back to AI or Human after that.";
+  "That sounds really important, and I'm just an AI game helper. Please talk to a grown-up you trust right now, like a parent, teacher, or caregiver — they're the best team for real-life stuff.";
 
 const OFFTOPIC_SPOKEN =
-  "I'm Gia, and this call is the AI or Human game. Tell me a job, like writing a birthday card, sorting photos, or checking if a friend is sad, and we'll figure out who should do it.";
+  "Haha, nice try, detective, but my secret-agent mission is only the AI or Human game! Pitch me a job, or say surprise me for a mystery case!";
 
-const EMPTY_SPOKEN = "I didn't catch a job yet. Try something like, writing a birthday card for grandma.";
+const EMPTY_SPOKEN = "My detective ears missed that one! Tell me any job, or say surprise me for a mystery case.";
 
 const GOODBYE_SPOKEN_PREFIX = "Thanks for playing Ask Gia.";
 
@@ -55,9 +55,9 @@ const STAGE_DIRECTION_BRACKETS = /\[[^\]]{1,40}\]/g;
 const MARKDOWN_CHARS = /[*_`#]+/g;
 const EMOJI_CHARS = /[\p{Extended_Pictographic}\uFE0F\u200D]+/gu;
 
-const MAX_SENTENCES = 4;
-const MAX_SPOKEN_CHARS = 340;
-const MAX_SANITIZED_CHARS = 340;
+const MAX_SENTENCES = 2;
+const MAX_SPOKEN_CHARS = 280;
+const MAX_SANITIZED_CHARS = 280;
 const MAX_PENDING_TAG_CHARS = 42;
 
 export function inspectCallerSpeech(raw: string): SafetyResult {

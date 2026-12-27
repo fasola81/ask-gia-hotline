@@ -1,5 +1,6 @@
+import { isSurpriseRequest, pickMysteryCase, type MysteryCase } from "./cases.js";
 import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./safety.js";
-import { DTMF_HINTS, signOff, type RoundBreakdown, type RoundVerdict } from "./prompt.js";
+import { signOff, type RoundBreakdown, type RoundVerdict } from "./prompt.js";
 
 export type ChatTurn = {
   role: "user" | "assistant";
@@ -12,7 +13,11 @@ export type SessionState = {
   rounds: number;
   verdicts: RoundBreakdown;
   turnsInCurrentRound: number;
-  dtmfHintIndex: number;
+  usedCaseIds: Set<string>;
+  caseCount: number;
+  activeCase: MysteryCase | null;
+  lastInterruptedUtterance: string;
+  silenceNudges: number;
   speaking: boolean;
   lastAssistantFull: string;
 };
@@ -25,6 +30,7 @@ export type TurnPlan =
       countsAsRound: boolean;
       storeInHistory: boolean;
     }
+  | { type: "surprise" }
   | { type: "llm"; userText: string };
 
 export function createSession(callSid: string): SessionState {
@@ -34,7 +40,11 @@ export function createSession(callSid: string): SessionState {
     rounds: 0,
     verdicts: { ai: 0, human: 0, both: 0 },
     turnsInCurrentRound: 0,
-    dtmfHintIndex: 0,
+    usedCaseIds: new Set<string>(),
+    caseCount: 0,
+    activeCase: null,
+    lastInterruptedUtterance: "",
+    silenceNudges: 0,
     speaking: false,
     lastAssistantFull: "",
   };
@@ -60,7 +70,25 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
       storeInHistory: false,
     };
   }
-  return { type: "llm", userText: voicePrompt.replace(/\s+/g, " ").trim() };
+  const normalized = voicePrompt.replace(/\s+/g, " ").trim();
+  if (isSurpriseRequest(normalized)) {
+    return { type: "surprise" };
+  }
+  return { type: "llm", userText: normalized };
+}
+
+export function startMysteryCase(session: SessionState): { picked: MysteryCase; spoken: string } {
+  const picked = pickMysteryCase(session.usedCaseIds);
+  session.caseCount += 1;
+  session.activeCase = picked;
+  session.turnsInCurrentRound = 1;
+  session.lastInterruptedUtterance = "";
+  const spoken = `Mystery Case number ${session.caseCount}: ${picked.prompt}! Press 1 for AI, 2 for Human, 3 for Both, or just tell me.`;
+  session.history.push({ role: "user", content: "Surprise me with a mystery case." });
+  session.history.push({ role: "assistant", content: spoken });
+  session.lastAssistantFull = spoken;
+  trimHistory(session);
+  return { picked, spoken };
 }
 
 export function rememberUser(session: SessionState, text: string): void {
@@ -77,12 +105,14 @@ export function rememberAssistant(
   const spoken = sanitizeSpokenReply(text);
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
+  session.lastInterruptedUtterance = "";
   if (countsAsRound) {
     session.rounds += 1;
     if (verdict) {
       session.verdicts[verdict] += 1;
     }
     session.turnsInCurrentRound = 0;
+    session.activeCase = null;
   } else {
     session.turnsInCurrentRound += 1;
   }
@@ -93,6 +123,7 @@ export function rememberAssistant(
 export function applyInterrupt(session: SessionState, utteranceUntilInterrupt: string): void {
   session.speaking = false;
   const heard = utteranceUntilInterrupt.replace(/\s+/g, " ").trim();
+  session.lastInterruptedUtterance = heard;
   if (!heard) {
     return;
   }
@@ -103,6 +134,7 @@ export function applyInterrupt(session: SessionState, utteranceUntilInterrupt: s
   } else if (last?.role === "user") {
     session.history.push({ role: "assistant", content: heard });
     session.lastAssistantFull = heard;
+    session.turnsInCurrentRound += 1;
     trimHistory(session);
   }
 }
@@ -113,17 +145,15 @@ export function withRoundCheer(session: SessionState, spoken: string, countsAsRo
   }
   const nextRound = session.rounds + 1;
   if (/\bround\b/i.test(spoken)) {
+    if (nextRound === 3 && !/\bdetective\b/i.test(spoken)) {
+      return `${spoken.trimEnd()} You're an Official AI Detective!`;
+    }
     return spoken;
   }
+  if (nextRound === 3) {
+    return `${spoken.trimEnd()} That's round 3 — you're an Official AI Detective!`;
+  }
   return `${spoken.trimEnd()} That's round ${nextRound}!`;
-}
-
-export function nextDtmfHint(session: SessionState): string {
-  const hint =
-    DTMF_HINTS[session.dtmfHintIndex % DTMF_HINTS.length] ??
-    "Tell me a job, like writing a birthday card, sorting photos, or checking if a friend is sad.";
-  session.dtmfHintIndex += 1;
-  return hint;
 }
 
 function trimHistory(session: SessionState): void {

@@ -15,10 +15,12 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /<ConversationRelay /);
     assert.match(xml, /url="wss:\/\/gia\.example\.com\/ws"/);
     assert.match(xml, /voice="cgSgspJ2msm6clMCkdW9-v4"/);
-    assert.match(xml, /welcomeGreeting="[^"]*I'm a computer helper, not a person/);
+    assert.match(xml, /welcomeGreeting="[^"]*computer helper, not a person/);
+    assert.match(xml, /welcomeGreeting="[^"]*Secret-agent rule/);
+    assert.match(xml, /welcomeGreeting="[^"]*surprise me/);
     assert.match(xml, /interruptible="any"/);
     assert.match(xml, /ignoreBackchannel="true"/);
-    assert.match(xml, /hints="[^"]*both together[^"]*give me one[^"]*goodbye"/);
+    assert.match(xml, /hints="[^"]*surprise me[^"]*mystery case[^"]*detective[^"]*goodbye"/);
     assert.match(xml, /action="https:\/\/gia\.example\.com\/voice\/complete"/);
     assert.equal(websocketUrl(config.publicBaseUrl), "wss://gia.example.com/ws");
   });

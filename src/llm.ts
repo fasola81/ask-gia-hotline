@@ -12,43 +12,39 @@ const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST
 
 const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
-    test: /give me one|you pick|pick a job|surprise me/i,
-    reply: "Ooh, fun! How about picking the music for a family road trip? Is that a job for AI, a human, or both?",
-  },
-  {
     test: /birthday card|card for grandma|write a card/i,
     reply:
-      "Ooh, a birthday card has real feelings in it! AI can spark a silly rhyme, and you add the love. I'd say both together! [ROUND:BOTH]",
+      "Ooh, a birthday card needs real heart, so AI can spark rhymes while you add the love! I'd say both together! [ROUND:BOTH]",
   },
   {
     test: /1,?000 photos|thousand photos|sort(ing)? .*photos/i,
     reply:
-      "Sorting a thousand photos is super fast repeating work! AI can group them in a flash. I'd say AI for the sorting! [ROUND:AI]",
+      "Sorting a thousand photos is fast repeating work, so AI can group them in a flash! I'd say AI for that one! [ROUND:AI]",
   },
   {
     test: /friend is sad|friend.*sad|check if a friend/i,
     reply:
-      "Knowing if a friend is sad takes real care and kindness. A human should handle that one! [ROUND:HUMAN]",
+      "Knowing if a friend is sad takes real care and kindness, so a human should handle that! [ROUND:HUMAN]",
   },
   {
     test: /homework|math problem/i,
     reply:
-      "AI can give a helpful hint, and you still do the thinking so the learning sticks! I'd say both together! [ROUND:BOTH]",
+      "AI can give a helpful hint while you still do the thinking, so I'd say both together! [ROUND:BOTH]",
   },
   {
-    test: /^\s*(both|both together)\b/i,
+    test: /^\s*(?:i pick\s+)?(both|both together)\b/i,
     reply:
-      "Nice thinking! Both together lets AI handle the speedy part while you add the heart and make the call. [ROUND:BOTH]",
+      "Nice thinking, both together lets AI handle the speedy part while you add the heart! [ROUND:BOTH]",
   },
   {
-    test: /^\s*(ai|the ai|robot|computer)\b/i,
+    test: /^\s*(?:i pick\s+)?(ai|the ai|robot|computer)\b/i,
     reply:
-      "Ooh, I like that guess! AI is awesome at fast, repeating jobs like sorting and spotting patterns. [ROUND:AI]",
+      "Ooh, great guess, AI shines at fast repeating jobs like sorting and spotting patterns! [ROUND:AI]",
   },
   {
-    test: /^\s*(human|a human|person|people|me)\b/i,
+    test: /^\s*(?:i pick\s+)?(human|a human|person|people|me)\b/i,
     reply:
-      "Great thinking! Humans shine whenever feelings, kindness, or real promises matter most. [ROUND:HUMAN]",
+      "Great thinking, humans shine whenever feelings, kindness, or real promises matter most! [ROUND:HUMAN]",
   },
 ];
 

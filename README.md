@@ -16,7 +16,7 @@ A real-time voice AI phone hotline for kids. Callers talk to **Gia**, SwiftLearn
 4. Twilio ConversationRelay handles speech-to-text, text-to-speech, turn-taking, and interruptions.
 5. This server runs the Gia conversation, streams reply tokens back to Twilio, and stops speaking when the child barges in.
 
-Gia’s first line says she is an AI. Answers stay short and spoken. The game keeps a light round count and a fun sign-off.
+Gia’s first line says she is an AI. Callers can describe any job or say **"surprise me"** (or press `0`) for a Mystery Case, vote by voice or keypad (`1` AI, `2` Human, `3` Both), earn the **Official AI Detective** badge after 3 rounds, and hear their rank and breakdown on goodbye (or `9`). Answers stay crisp (1–2 spoken sentences), with ~8-second silence nudges, true barge-in memory, and a gentle 6-minute call wrap-up.
 
 ## Architecture
 
@@ -255,7 +255,8 @@ src/relay.ts          setup / prompt / interrupt / streaming tokens
 src/conversation.ts   rounds, history, barge-in
 src/safety.ts         kid-safety checks
 src/llm.ts            Gemini streaming, with a local mock
-src/prompt.ts         Gia persona and welcome line
+src/cases.ts          24-case Mystery Case bank and surprise-me matcher
+src/prompt.ts         Gia persona, detective ranks, nudges, and welcome line
 public/index.html     Parent and judge landing page
 scripts/deploy-cloud-run.sh  One-command Cloud Run deploy
 tests/                Conversation and safety tests

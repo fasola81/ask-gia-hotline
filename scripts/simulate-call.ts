@@ -100,7 +100,7 @@ async function main(): Promise<void> {
   };
 
   if (interactive) {
-    console.log("Interactive mode. Type a message, or use /dtmf 1, /dtmf 9, /interrupt, /quit.\n");
+    console.log("Interactive mode. Type a message, or use /dtmf 0, /dtmf 1, /dtmf 2, /dtmf 3, /dtmf 9, /interrupt, /quit.\n");
     const rl = createInterface({ input, output });
     try {
       while (!endedByServer && socket.readyState === socket.OPEN) {
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
           console.log("  [sent interrupt]");
           continue;
         }
-        if (line === "/dtmf 1" || line === "/dtmf 9") {
+        if (/^\/dtmf [01239]$/.test(line)) {
           const digit = line.slice(-1);
           const done = await sendDtmf(digit);
           if (done) {
@@ -136,7 +136,7 @@ async function main(): Promise<void> {
     const script =
       customPrompts.length > 0
         ? customPrompts
-        : ["writing a birthday card for grandma", "sorting 1000 photos", "goodbye"];
+        : ["surprise me", "I pick both together", "writing a birthday card for grandma", "both", "goodbye"];
     for (const prompt of script) {
       if (endedByServer || socket.readyState !== socket.OPEN) {
         break;
