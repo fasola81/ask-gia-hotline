@@ -22,7 +22,7 @@ import {
   signOff,
   WELCOME_GREETING,
 } from "./prompt.js";
-import { createSpokenStreamFilter } from "./safety.js";
+import { createSpokenStreamFilter, formatForTts } from "./safety.js";
 
 type RelaySocket = WebSocket & { callSid?: string };
 
@@ -543,7 +543,7 @@ function sendText(socket: RelaySocket, token: string, last: boolean): void {
   socket.send(
     JSON.stringify({
       type: "text",
-      token,
+      token: formatForTts(token),
       last,
       interruptible: true,
     }),

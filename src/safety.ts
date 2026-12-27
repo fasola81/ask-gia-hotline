@@ -103,6 +103,14 @@ export function sanitizeSpokenReply(text: string): string {
   return short.length > MAX_SANITIZED_CHARS ? `${short.slice(0, MAX_SANITIZED_CHARS - 3).trim()}...` : short;
 }
 
+export function formatForTts(text: string): string {
+  return text
+    .replace(/swiftlearn\.ai/gi, "SwiftLearn dot A-I")
+    .replace(/\bA\.I\./g, "A-I")
+    .replace(/\bA I\b/g, "A-I")
+    .replace(/\bAI(?='s\b|\b)/g, "A-I");
+}
+
 export type SpokenStreamFilter = {
   push(chunk: string): string;
   flush(): { text: string; verdict: RoundVerdict | null };
@@ -217,8 +225,14 @@ export function createSpokenStreamFilter(): SpokenStreamFilter {
 
       const holdAt = findHoldIndex(buffer);
       if (holdAt === -1) {
-        // Hold a trailing sentence-ending char so we can see if whitespace follows.
+        // Hold a trailing sentence-ending char or standalone capital "A" so split
+        // punctuation or "A" + "I" chunks stay intact before formatting for TTS.
         if (/[.!?]$/.test(buffer) && buffer.length > 0) {
+          const safe = buffer.slice(0, -1);
+          buffer = buffer.slice(-1);
+          return emitWithCaps(safe);
+        }
+        if (/(?:^|[\s("'])A$/.test(buffer)) {
           const safe = buffer.slice(0, -1);
           buffer = buffer.slice(-1);
           return emitWithCaps(safe);

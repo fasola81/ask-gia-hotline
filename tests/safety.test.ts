@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createSpokenStreamFilter,
+  formatForTts,
   inspectCallerSpeech,
   sanitizeSpokenReply,
 } from "../src/safety.js";
@@ -145,5 +146,28 @@ describe("createSpokenStreamFilter", () => {
     const flushed = filter2.flush();
     assert.equal(text.includes("ROUND"), false);
     assert.equal(flushed.verdict, null);
+  });
+
+  it("holds trailing standalone capital A across chunk boundaries so AI stays intact", () => {
+    const filter = createSpokenStreamFilter();
+    const first = filter.push("Great for A");
+    assert.equal(first, "Great for ");
+    const second = filter.push("I!");
+    const tail = filter.flush().text;
+    assert.equal(`${first}${second}${tail}`, "Great for AI!");
+  });
+});
+
+describe("formatForTts", () => {
+  it("converts spoken AI variants to hyphenated A-I without altering other words", () => {
+    assert.equal(formatForTts("AI"), "A-I");
+    assert.equal(formatForTts("AI."), "A-I.");
+    assert.equal(formatForTts("AI?"), "A-I?");
+    assert.equal(formatForTts("AI's job"), "A-I's job");
+    assert.equal(formatForTts("SwiftLearn dot A I"), "SwiftLearn dot A-I");
+    assert.equal(formatForTts("A.I. news"), "A-I news");
+    assert.equal(formatForTts("Visit swiftlearn.ai today"), "Visit SwiftLearn dot A-I today");
+    assert.equal(formatForTts("Already A-I"), "Already A-I");
+    assert.equal(formatForTts("WAIT and SAID and A dog and I"), "WAIT and SAID and A dog and I");
   });
 });

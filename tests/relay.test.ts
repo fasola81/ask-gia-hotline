@@ -53,7 +53,7 @@ describe("ConversationRelay websocket", () => {
     assert.match(joinTokens(humanFirst), /Ask a Human First rule/);
 
     const news1 = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
-    assert.match(joinTokens(news1), /Parents Take a Closer Look at AI Toys/);
+    assert.match(joinTokens(news1), /Parents Take a Closer Look at A-I Toys/);
 
     const more = await collectTurn(socket, [{ type: "prompt", voicePrompt: "tell me more", last: true }]);
     assert.match(joinTokens(more), /Common Sense Media/);
@@ -63,7 +63,7 @@ describe("ConversationRelay websocket", () => {
     assert.match(joinTokens(news2), /South Carolina Lawmakers/);
 
     const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
-    assert.match(joinTokens(bye), /Thanks for calling Ask Gia from SwiftLearn dot A I/);
+    assert.match(joinTokens(bye), /Thanks for calling Ask Gia from SwiftLearn dot A-I/);
     assert.equal(joinTokens(bye).includes("ranked"), false);
 
     socket.close();
@@ -158,8 +158,8 @@ describe("ConversationRelay websocket", () => {
 
     const bye = await collectTurn(socket, [{ type: "prompt", voicePrompt: "goodbye", last: true }]);
     const byeSpoken = joinTokens(bye);
-    assert.match(byeSpoken, /Super AI Sleuth after 2 rounds/);
-    assert.match(byeSpoken, /1 for AI and 1 for both/);
+    assert.match(byeSpoken, /Super A-I Sleuth after 2 rounds/);
+    assert.match(byeSpoken, /1 for A-I and 1 for both/);
 
     socket.close();
     await close();
@@ -192,12 +192,12 @@ describe("ConversationRelay websocket", () => {
     assert.match(joinTokens(case3), /number 3/);
 
     const vote3 = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
-    assert.match(joinTokens(vote3), /Official AI Detective/);
+    assert.match(joinTokens(vote3), /Official A-I Detective/);
 
     const wrap = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
     const wrapText = joinTokens(wrap);
-    assert.match(wrapText, /Official AI Detective after 3 rounds/);
-    assert.match(wrapText, /1 for AI, 1 for a human, and 1 for both/);
+    assert.match(wrapText, /Official A-I Detective after 3 rounds/);
+    assert.match(wrapText, /1 for A-I, 1 for a human, and 1 for both/);
     assert.equal(wrap.at(-1)?.type, "end");
 
     socket.close();
@@ -269,9 +269,9 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_GREET" }));
     });
 
-    assert.match(greeting, /^Hello there, I am Gia from SwiftLearn dot A I/);
-    assert.match(greeting, /latest AI news/);
-    assert.match(greeting, /which tasks belong to AI/);
+    assert.match(greeting, /^Hello there, I am Gia from SwiftLearn dot A-I/);
+    assert.match(greeting, /latest A-I news/);
+    assert.match(greeting, /which tasks belong to A-I/);
 
     socket.close();
     await close();
@@ -302,7 +302,7 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
     });
 
-    assert.match(seen[0] ?? "", /^Hello there, I am Gia from SwiftLearn dot A I/);
+    assert.match(seen[0] ?? "", /^Hello there, I am Gia from SwiftLearn dot A-I/);
     assert.match(nudge, /Take your time\. Whenever you are ready/i);
 
     await wait(120);
@@ -394,7 +394,7 @@ describe("ConversationRelay websocket", () => {
     const score = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "what's my score", last: true },
     ]);
-    assert.match(joinTokens(score), /1 round, ranked Junior AI Scout/i);
+    assert.match(joinTokens(score), /1 round, ranked Junior A-I Scout/i);
 
     const autoCase2 = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "yeah", last: true },
