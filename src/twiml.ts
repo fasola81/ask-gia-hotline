@@ -7,6 +7,8 @@ const VoiceResponse = twilio.twiml.VoiceResponse;
 
 export function buildVoiceTwiml(config: AppConfig): string {
   const response = new VoiceResponse();
+  // Give the PSTN carrier ~1s to finish audio cut-through so the start of the greeting isn't clipped.
+  response.pause({ length: 1 });
   const connect = response.connect({
     action: httpsUrl(config.publicBaseUrl, "/voice/complete"),
     method: "POST",
