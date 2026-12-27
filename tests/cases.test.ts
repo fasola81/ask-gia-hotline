@@ -34,11 +34,17 @@ describe("MYSTERY_CASES", () => {
 });
 
 describe("isSurpriseRequest", () => {
-  it("matches spoken mystery-case requests", () => {
+  it("matches spoken mystery-case and explore-a-task requests without matching custom tasks", () => {
     assert.equal(isSurpriseRequest("surprise me"), true);
     assert.equal(isSurpriseRequest("give me a mystery case"), true);
     assert.equal(isSurpriseRequest("you pick one for me"), true);
+    assert.equal(isSurpriseRequest("explore a task"), true);
+    assert.equal(isSurpriseRequest("try a task"), true);
+    assert.equal(isSurpriseRequest("test that rule"), true);
+    assert.equal(isSurpriseRequest("play AI or Human"), true);
+    assert.equal(isSurpriseRequest("AI or human"), true);
     assert.equal(isSurpriseRequest("writing a birthday card for grandma"), false);
+    assert.equal(isSurpriseRequest("is writing a birthday card for grandma for AI or human"), false);
   });
 });
 

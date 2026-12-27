@@ -22,16 +22,14 @@ export function buildVoiceTwiml(config: AppConfig): string {
     ttsTextNormalization: "auto",
     transcriptionProvider: "Deepgram",
     interruptible: "any",
-    interruptSensitivity: "medium",
-    ignorebackchannel: "true",
-    echoPromptFiltering: true,
+    interruptSensitivity: "low",
+    echoPromptFiltering: false,
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
     hints: "Gia, SwiftLearn, Ask a Human First, responsible AI, AI news, latest news, next story, tell me more, courses, classes, verify, AI, human, both, both together, AI or human, surprise me, mystery case, detective, badge, hint, repeat, score, skip, birthday card, photos, friend, sad, homework, goodbye",
   });
-  // Twilio documents this attribute as ignoreBackchannel. The SDK emits the lowercase form.
-  return response.toString().replaceAll("ignorebackchannel=", "ignoreBackchannel=");
+  return response.toString();
 }
 
 export function buildHangupTwiml(message?: string): string {

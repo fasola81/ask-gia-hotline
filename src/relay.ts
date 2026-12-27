@@ -113,6 +113,7 @@ async function handleMessage(
     }
     const session = createSession(callSid);
     sessions.set(callSid, session);
+    console.log("relay setup");
     startMaxCallTimer(socket, session, opts);
     scheduleWelcomeGreeting(socket, session, opts);
     return;
@@ -128,6 +129,7 @@ async function handleMessage(
   }
 
   if (type === "interrupt") {
+    console.log("relay interrupt");
     clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
@@ -141,6 +143,7 @@ async function handleMessage(
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     const digit = String(message.digit ?? "");
+    console.log(`relay dtmf digit=${/^[0-9#*]$/.test(digit) ? digit : "other"}`);
     if (digit === "9") {
       abortTurn(callSid);
       speak(socket, signOff(session.rounds, session.verdicts), true);
@@ -220,6 +223,8 @@ async function handlePrompt(
 ): Promise<void> {
   abortTurn(session.callSid);
   const plan = planTurn(session, voicePrompt);
+  const wordCount = voicePrompt.trim().split(/\s+/).filter(Boolean).length;
+  console.log(`relay prompt plan=${plan.type} mode=${session.mode} words=${wordCount}`);
 
   if (plan.type === "surprise") {
     const { spoken } = startMysteryCase(session);
@@ -283,6 +288,8 @@ async function handlePrompt(
   });
   let assembled = "";
   let failed = false;
+  const llmStartMs = Date.now();
+  let firstTokenMs: number | null = null;
 
   try {
     for await (const chunk of llm.streamReply(session.history, controller.signal, systemPrompt)) {
@@ -291,6 +298,9 @@ async function handlePrompt(
       }
       const cleaned = filter.push(chunk);
       if (cleaned) {
+        if (firstTokenMs === null) {
+          firstTokenMs = Date.now() - llmStartMs;
+        }
         assembled += cleaned;
         sendText(socket, cleaned, false);
       }
@@ -371,6 +381,8 @@ async function handlePrompt(
   }
 
   rememberAssistant(session, cheered, countsAsRound, effectiveVerdict ?? undefined);
+  const totalMs = Date.now() - llmStartMs;
+  console.log(`relay llm firstTokenMs=${firstTokenMs ?? totalMs} totalMs=${totalMs} rounds=${session.rounds}`);
   sendText(socket, "", true);
   session.speaking = false;
   scheduleSilenceNudge(socket, session, cheered, opts);

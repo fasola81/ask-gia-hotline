@@ -19,7 +19,9 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /ttsTextNormalization="auto"/);
     assert.equal(xml.includes("welcomeGreeting="), false);
     assert.match(xml, /interruptible="any"/);
-    assert.match(xml, /ignoreBackchannel="true"/);
+    assert.match(xml, /interruptSensitivity="low"/);
+    assert.match(xml, /echoPromptFiltering="false"/);
+    assert.equal(xml.includes("ignoreBackchannel"), false);
     assert.match(xml, /hints="[^"]*Ask a Human First[^"]*AI news[^"]*tell me more[^"]*courses[^"]*goodbye"/);
     assert.match(xml, /action="https:\/\/gia\.example\.com\/voice\/complete"/);
     assert.equal(websocketUrl(config.publicBaseUrl), "wss://gia.example.com/ws");

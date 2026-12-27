@@ -160,7 +160,9 @@ export const MYSTERY_CASES: MysteryCase[] = [
 ];
 
 const SURPRISE_REQUEST =
-  /\b(?:surprise me|mystery case|give me (?:one|a job|a task|a case|another one)|you pick|pick (?:one|a job|a case|a task|for me)|another (?:case|mystery)|next (?:case|mystery)|dealer'?s choice)\b/i;
+  /\b(?:surprise me|mystery case|explore a task|try a task|task challenge|do a task|start a task|test a task|test that rule|play ai or human|try ai or human|give me (?:one|a job|a task|a case|another one)|you pick|pick (?:one|a job|a case|a task|for me)|another (?:case|mystery)|next (?:case|mystery)|dealer'?s choice)\b/i;
+
+const SHORT_AI_OR_HUMAN = /^\s*(?:let'?s\s+)?(?:play\s+)?ai\s+or\s+human(?:\s+please|\s+game)?\s*[.?!]*$/i;
 
 export function pickMysteryCase(usedIds: Set<string>): MysteryCase {
   if (usedIds.size >= MYSTERY_CASES.length) {
@@ -175,7 +177,7 @@ export function pickMysteryCase(usedIds: Set<string>): MysteryCase {
 }
 
 export function isSurpriseRequest(text: string): boolean {
-  return SURPRISE_REQUEST.test(text);
+  return SURPRISE_REQUEST.test(text) || SHORT_AI_OR_HUMAN.test(text);
 }
 
 export function clueForCase(item: MysteryCase | null): string {
