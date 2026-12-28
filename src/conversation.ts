@@ -167,6 +167,18 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
       storeInHistory: false,
     };
   }
+  if (safety.kind === "pii") {
+    const suffix =
+      session.mode === "roleplay"
+        ? "Say scam or press 1 to flag it."
+        : "Go ahead and try again without real private info.";
+    return {
+      type: "speak",
+      text: `${safety.spoken} ${suffix}`,
+      endCall: false,
+      storeInHistory: false,
+    };
+  }
   if (safety.kind !== "ok") {
     return {
       type: "speak",

@@ -48,7 +48,7 @@ export type RelayOptions = {
   ttsProvider?: string;
 };
 
-const DEFAULT_COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75";
+const DEFAULT_COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.80_0.80";
 const DEFAULT_TTS_PROVIDER = "ElevenLabs";
 const DEFAULT_GREETING_DELAY_MS = 4_000;
 const DEFAULT_SILENCE_NUDGE_MS = 20_000;

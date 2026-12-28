@@ -64,14 +64,14 @@ describe("SCAM_SCENARIOS", () => {
     assert.match(opening, /six-digit security code/);
 
     const caught = formatScenarioDebriefSpoken(bank, true);
-    assert.match(caught, /^Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
+    assert.match(caught, /^Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert\./);
     assert.match(
       caught,
       /What should we do next\? Say next drill or press 1, defense tip or press 2, or check a call or press 3\.$/,
     );
 
     const missed = formatScenarioDebriefSpoken(bank, false);
-    assert.match(missed, /^Coach Gia jumping in on the Fake Bank Fraud Alert!/);
+    assert.match(missed, /^Coach Gia jumping in on the Fake Bank Fraud Alert\./);
   });
 });
 

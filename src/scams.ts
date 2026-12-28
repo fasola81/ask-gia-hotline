@@ -1,6 +1,6 @@
-export const ACTOR_VOICE_MARK = "UgBBYS2sOqTuMpoF3BR0-flash_v2_5-1.0_0.75_0.75";
-export const ACTOR_VOICE_SARAH = "EXAVITQu4vr4xnSDxMaL-flash_v2_5-1.0_0.75_0.75";
-export const ACTOR_VOICE_BRIAN = "nPczCjzI2devNBz1zQrb-flash_v2_5-1.0_0.75_0.75";
+export const ACTOR_VOICE_MARK = "UgBBYS2sOqTuMpoF3BR0-flash_v2_5-1.05_0.55_0.75";
+export const ACTOR_VOICE_SARAH = "EXAVITQu4vr4xnSDxMaL-flash_v2_5-1.05_0.55_0.75";
+export const ACTOR_VOICE_BRIAN = "nPczCjzI2devNBz1zQrb-flash_v2_5-1.05_0.55_0.75";
 
 export type ScamScenario = {
   id: string;
@@ -234,9 +234,9 @@ export function formatScenarioOpeningSpoken(scenario: ScamScenario, _drillNumber
 
 export function formatScenarioDebriefSpoken(scenario: ScamScenario, caughtByCaller: boolean): string {
   const intro = caughtByCaller
-    ? `Freeze! Coach Gia here, nice catch on the ${scenario.title}!`
-    : `Coach Gia jumping in on the ${scenario.title}!`;
-  return `${intro} Red flags: ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. ${scenario.defenseHabit} What should we do next? Say next drill or press 1, defense tip or press 2, or check a call or press 3.`;
+    ? `Freeze! Coach Gia here, nice catch on the ${scenario.title}.`
+    : `Coach Gia jumping in on the ${scenario.title}.`;
+  return `${intro} Two classic red flags: ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. Your best move: ${scenario.defenseHabit} What should we do next? Say next drill or press 1, defense tip or press 2, or check a call or press 3.`;
 }
 
 export function pickDefenseTip(usedIds: Set<string>): DefenseTip {

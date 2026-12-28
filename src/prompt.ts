@@ -15,10 +15,10 @@ export const NEXT_OPTIONS_PROMPT =
   "What should we do next? Say start a drill or press 1, defense tip or press 2, or check a call or press 3.";
 
 export const WELCOME_GREETING =
-  "Hi, I am Gia, an AI safety trainer from SwiftLearn dot A I, not a person, so skip real private info. Say start a drill or press 1, defense tip or press 2, or check a call or press 3.";
+  "Hi, I am Gia, your AI scam-defense coach from SwiftLearn dot A I. Everything here is safe fictional practice, so please skip real personal info. Say start a drill or press 1, defense tip or press 2, or check a call or press 3.";
 
 export const CHECK_CALL_INTRO_SPOKEN =
-  "Tell me what happened on the call you are unsure about, skipping real names or numbers, and I will help you spot if it sounds like a scam.";
+  "Good call checking first. Tell me what happened on the call you are unsure about, skipping real names or numbers, and I will give you an honest read.";
 
 export const ABOUT_SWIFTLEARN_SPOKEN =
   "SwiftLearn dot A I helps families and adults use AI with care, with 49 free online courses. What should we do next? Say start a drill or press 1, defense tip or press 2, or check a call or press 3.";
@@ -102,7 +102,7 @@ export function buildSystemPrompt(state: PromptState): string {
     lines.push(
       `- ACTIVE BENIGN EDUCATIONAL DRILL (${sc.title}). Fictional practice only.`,
       `- Brief: ${sc.roleplayBrief}`,
-      `- Stay in character as ${sc.persona}. React directly in 1 to 2 crisp spoken sentences (under 30 words). Never break character yet, never threaten harm.`,
+      `- Stay in character as ${sc.persona}. Sound natural, polite, and subtly urgent — never cartoonish. React directly in 1 to 2 crisp spoken sentences (under 30 words). Never break character yet, never threaten harm.`,
     );
     return lines.join("\n");
   }
@@ -118,9 +118,9 @@ export function buildSystemPrompt(state: PromptState): string {
 
   if (state.mode === "check") {
     lines.push(
-      `- Real-call scam check mode. Evaluate the caller's description in exactly 2 crisp sentences (under 35 words):`,
-      `  Sentence 1: Clear verdict + concrete red flag (gift cards, secrecy, urgency, codes, remote access).`,
-      `  Sentence 2: Immediate safe next step (hang up, send nothing, verify on an official number or ask a trusted person).`,
+      `- Real-call scam check mode. Evaluate the caller's description honestly in 2 crisp sentences (under 40 words):`,
+      `  Give one of three clear verdicts: "likely a scam" (name the concrete red flag such as gift cards, secrecy, urgency, codes, or remote access), "hard to tell, verify first", or "sounds routine" (still advise verifying if anything feels off — never call a normal appointment reminder a scam).`,
+      `  Zero-blame recovery: if the caller says they already shared a code, password, money, or gift card, stay calm and non-judgmental, advise calling the official number on the back of their card to freeze the account, changing passwords, and reporting at ReportFraud dot FTC dot gov.`,
       `- Do NOT list menu options — the server appends them automatically.`,
     );
     return lines.join("\n");
@@ -150,7 +150,8 @@ export function signOff(summary?: CallSummary): string {
   if (summary.drillsCompleted > 0) {
     const drillWord = summary.drillsCompleted === 1 ? "drill" : "drills";
     if (summary.scamsFlagged > 0) {
-      parts.push(`${summary.drillsCompleted} ${drillWord} (${summary.scamsFlagged} flagged)`);
+      const scamWord = summary.scamsFlagged === 1 ? "scam" : "scams";
+      parts.push(`${summary.drillsCompleted} ${drillWord} with ${summary.scamsFlagged} ${scamWord} flagged`);
     } else {
       parts.push(`${summary.drillsCompleted} ${drillWord}`);
     }

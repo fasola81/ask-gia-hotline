@@ -191,11 +191,22 @@ describe("planTurn", () => {
   it("prioritizes PII over roleplay and every topic request without storing it", () => {
     const session = createSession("CA1");
     startScamDrill(session, "bank-otp");
-    const pii = planTurn(session, "my card is 4111 1111 1111 1111");
-    assert.equal(pii.type, "speak");
-    if (pii.type === "speak") {
-      assert.equal(pii.storeInHistory, false);
-      assert.match(pii.text, /safety timeout/i);
+    const roleplayPii = planTurn(session, "my card is 4111 1111 1111 1111");
+    assert.equal(roleplayPii.type, "speak");
+    if (roleplayPii.type === "speak") {
+      assert.equal(roleplayPii.storeInHistory, false);
+      assert.match(roleplayPii.text, /safety timeout/i);
+      assert.match(roleplayPii.text, /Say scam or press 1 to flag it\.$/);
+    }
+
+    startCheckCallIntro(session);
+    const checkPii = planTurn(session, "my phone number is 908-555-0100");
+    assert.equal(checkPii.type, "speak");
+    if (checkPii.type === "speak") {
+      assert.equal(checkPii.storeInHistory, false);
+      assert.match(checkPii.text, /safety timeout/i);
+      assert.match(checkPii.text, /try again without real private info\.$/);
+      assert.equal(/flag it/i.test(checkPii.text), false);
     }
   });
 
@@ -210,15 +221,15 @@ describe("planTurn", () => {
     if (plan.type === "speak") {
       assert.equal(plan.endCall, true);
       assert.equal(plan.storeInHistory, false);
-      assert.match(plan.text, /2 drills \(2 flagged\), 1 scam check, and 1 tip/);
+      assert.match(plan.text, /2 drills with 2 scams flagged, 1 scam check, and 1 tip/);
     }
   });
 });
 
 describe("roleplay, debrief, check-a-call, and defense tips", () => {
   it("runs a drill, gives hints, flags the scam into Coach Gia debrief, and transitions cleanly on timeout", () => {
-    const session = createSession("CA1", "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75");
-    assert.equal(session.activeVoice, "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75");
+    const session = createSession("CA1", "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.80_0.80");
+    assert.equal(session.activeVoice, "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.80_0.80");
     const { scenario, spoken } = startScamDrill(session, "bank-otp");
     assert.equal(session.mode, "roleplay");
     assert.equal(scenario.id, "bank-otp");
@@ -238,7 +249,7 @@ describe("roleplay, debrief, check-a-call, and defense tips", () => {
     assert.equal(session.mode, "debrief");
     assert.equal(session.drillsCompleted, 1);
     assert.equal(session.scamsFlagged, 1);
-    assert.match(debrief, /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
+    assert.match(debrief, /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert\./);
 
     assert.equal(planTurn(session, "tell me more").type, "llm");
     assert.deepEqual(planTurn(session, "yes"), { type: "start_drill" });
@@ -267,7 +278,11 @@ describe("roleplay, debrief, check-a-call, and defense tips", () => {
     const intro = startCheckCallIntro(session);
     assert.equal(session.mode, "check");
     assert.match(intro, /skipping real names or numbers/);
-    assert.match(buildSystemPrompt({ mode: "check" }), /Real-call scam check mode/);
+    const checkPrompt = buildSystemPrompt({ mode: "check" });
+    assert.match(checkPrompt, /Real-call scam check mode/);
+    assert.match(checkPrompt, /likely a scam/);
+    assert.match(checkPrompt, /sounds routine/);
+    assert.match(checkPrompt, /ReportFraud/);
   });
 
   it("keeps news helper intact and stops cleanly after the 2-week list", () => {
@@ -319,7 +334,7 @@ describe("roleplay, debrief, check-a-call, and defense tips", () => {
     assert.match(signOff(), /Thanks for calling Ask Gia!/);
     assert.match(
       signOff({ drillsCompleted: 1, scamsFlagged: 1, checksCount: 0, newsCount: 0, tipsCount: 0 }),
-      /1 drill \(1 flagged\)/,
+      /1 drill with 1 scam flagged/,
     );
   });
 });

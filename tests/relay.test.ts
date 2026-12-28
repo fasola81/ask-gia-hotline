@@ -7,7 +7,7 @@ import { createMockLlm, type LlmClient } from "../src/llm.js";
 import { attachRelay, type RelayOptions } from "../src/relay.js";
 import { ACTOR_VOICE_BRIAN, ACTOR_VOICE_MARK, ACTOR_VOICE_SARAH } from "../src/scams.js";
 
-const COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75";
+const COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.80_0.80";
 
 type RelayMsg = {
   type: string;
@@ -61,7 +61,7 @@ describe("ConversationRelay websocket", () => {
 
       const debrief = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
       assert.equal(debrief.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
-      assert.match(joinTokens(debrief), /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
+      assert.match(joinTokens(debrief), /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert\./);
 
       const drill2 = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
       assert.equal(drill2.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_SARAH);
@@ -79,7 +79,7 @@ describe("ConversationRelay websocket", () => {
 
       const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "*" }]);
       assert.equal(bye.some((m) => m.type === "config"), false);
-      assert.match(joinTokens(bye), /2 drills \(2 flagged\)/);
+      assert.match(joinTokens(bye), /2 drills with 2 scams flagged/);
       assert.equal(bye.at(-1)?.type, "end");
     } finally {
       socket.close();
@@ -213,7 +213,7 @@ describe("ConversationRelay websocket", () => {
       });
 
       assert.equal(autoDebrief.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
-      assert.match(joinTokens(autoDebrief), /^Coach Gia jumping in on the Fake Bank Fraud Alert!/);
+      assert.match(joinTokens(autoDebrief), /^Coach Gia jumping in on the Fake Bank Fraud Alert\./);
     } finally {
       socket.close();
       await close();
@@ -333,7 +333,7 @@ describe("ConversationRelay websocket", () => {
       assert.equal(replies.length >= 2, true, "expected greeting split into sentence chunks");
       const greeting = joinTokens(replies);
 
-      assert.match(greeting, /^Hi, I am Gia, an A-I safety trainer/);
+      assert.match(greeting, /^Hi, I am Gia, your A-I scam-defense coach/);
       assert.match(greeting, /Say start a drill or press 1, defense tip or press 2, or check a call or press 3\.$/);
       assert.equal(/press 8|press 9/i.test(greeting), false);
     } finally {

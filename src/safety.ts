@@ -6,7 +6,7 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Safety timeout! Never share real names, addresses, phone numbers, emails, or card numbers, even in practice. Say scam or press 1 to flag it.";
+  "Safety timeout! Never share real names, addresses, phone numbers, emails, or card numbers, even in practice.";
 
 const UNSAFE_SPOKEN =
   "That sounds serious, and I am just an AI trainer. Please talk to a trusted grown-up or real-world support right away.";
