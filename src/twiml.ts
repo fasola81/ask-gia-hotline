@@ -29,7 +29,7 @@ export function buildVoiceTwiml(config: AppConfig): string {
     dtmfDetection: true,
     profanityFilter: true,
     events: "config-updated",
-    hints: "Gia, SwiftLearn, Spot the Scam, start a drill, drill, next drill, scam, that's a scam, red flag, flag it, bank, security code, voice clone, grandparent, cousin, safe word, tech support, remote access, delivery, boss, invoice, utility, hint, next scenario, defense tip, another tip, check a call, was this a scam, gift cards, someone called me, repeat, help, wrap up, wrap it up, finish the call, goodbye",
+    hints: "scam, that's a scam, Spot the Scam, start a drill, drill, voice clone, safe word, defense tip, check a call, gift cards, hint, next scenario, Gia, SwiftLearn, wrap up, wrap it up, finish the call, goodbye",
   });
   return response.toString();
 }

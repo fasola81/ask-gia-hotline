@@ -94,7 +94,7 @@ const CHECK_CALL_ACK =
   /^\s*(?:ok|okay|sure|yes|yeah|yep|alright|all right|got it|ready|go ahead)\s*[.?!]*$/i;
 
 const FLAG_SCAM_REQUEST =
-  /\b(?:that'?s a scam|this is a scam|you'?re a scam(?:mer)?|scam(?:mer)?|flag (?:it|the scam|this)|red flag|caught you|fake (?:bank|call|caller|support|boss|utility|delivery|parcel)|phishing|vishing|voice clone|deepfake|i(?:'m| am) hanging up|hang up and call|call the (?:bank|official number|number on the back)|not giving you (?:the |my )?(?:code|money|gift card|access|address|number)|nice try)\b|^\s*(?:flag|scam|freeze|bust(?:ed)?)\s*[.?!]*$/i;
+  /\b(?:scam(?:s|med|ming|mer|mers)?|spam(?:s|med|ming|mer|mers)?|fraudster|fraudulent|(?:that'?s|this is|it'?s|you'?re|sounds? like)\s+(?:a\s+)?fraud|(?:that'?s|this is|it'?s)\s+(?:a\s+)?(?:scan|cam|skam|phony|bogus)|flag (?:it|the scam|this)|red flag|caught you|busted|fake|impost(?:er|or)|con\s+artist|phishing|vishing|voice clone|deepfake|not fooling|steal my|trick(?:ing)? me|i(?:'m| am) hanging up|hang up and call|call the (?:bank|official number|number on the back)|not giving you (?:the |my )?(?:code|money|gift card|access|address|number)|nice try)\b|^\s*(?:(?:flag|scam|scams|spam|scan|cam|skam|skin|fraud|fake|freeze|bust(?:ed)?)(?:[\s,]+|$)){1,4}[.?!]*$/i;
 const HINT_REQUEST =
   /\b(?:give me a hint|need a hint|want a hint|coach gia|what'?s the red flag|i'?m not sure|help me)\b|^\s*(?:a\s+)?hint\s*[?.!]*$/i;
 const NEXT_DRILL_REQUEST =

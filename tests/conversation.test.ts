@@ -159,8 +159,30 @@ describe("planTurn", () => {
       type: "llm",
       userText: "why would my bank ask for a texted code",
     });
+    assert.deepEqual(planTurn(session, "are you really from the fraud desk?"), {
+      type: "llm",
+      userText: "are you really from the fraud desk?",
+    });
+    assert.deepEqual(planTurn(session, "still sounds sketchy"), {
+      type: "llm",
+      userText: "still sounds sketchy",
+    });
+    for (const callout of [
+      "scam",
+      "scams",
+      "spam",
+      "scan",
+      "scan scan",
+      "that's a scan",
+      "that's spam",
+      "that's fraud",
+      "you're fake",
+      "busted",
+      "that's a scam",
+    ]) {
+      assert.deepEqual(planTurn(session, callout), { type: "flag_scam" }, `callout: ${callout}`);
+    }
     assert.deepEqual(planTurn(session, "give me a hint"), { type: "hint" });
-    assert.deepEqual(planTurn(session, "that's a scam"), { type: "flag_scam" });
     assert.deepEqual(planTurn(session, "next scenario"), { type: "start_drill" });
     assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
     assert.deepEqual(planTurn(session, "check a real call"), { type: "check_call" });
