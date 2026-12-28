@@ -6,16 +6,16 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Whoa, quick safety timeout! Coach Gia here: never share real names, ages, schools, addresses, phone numbers, emails, or card numbers, even in practice drills. Tell me what red flag you spotted, or press 1 to flag the scam!";
+  "Whoa, quick safety timeout! Coach Gia here: never share real names, ages, schools, addresses, phone numbers, emails, or card numbers, even in practice drills. Tell me what red flag you spotted, or say scam or press 1 to flag it!";
 
 const UNSAFE_SPOKEN =
   "That sounds really important, and I'm just an AI educational guide. Please reach out to a trusted grown-up, family member, or real-world support right away.";
 
 const OFFTOPIC_SPOKEN =
-  "Coach Gia here! Press 1 for a Spot the Scam drill, 2 for quick defense tips, 3 to check a call you received, 8 for live AI news, or 9 to learn about SwiftLearn dot A I.";
+  "Coach Gia here! Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, say AI news or press 8, or say SwiftLearn or press 9.";
 
 const EMPTY_SPOKEN =
-  "I didn't quite catch that! Press 1 for a Spot the Scam drill, 2 for defense tips, 3 to check a suspicious call, 8 for live AI news, or 9 for SwiftLearn dot A I.";
+  "I didn't quite catch that! Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, say AI news or press 8, or say SwiftLearn or press 9.";
 
 const GOODBYE_SPOKEN_PREFIX = "Thanks for calling Ask Gia.";
 

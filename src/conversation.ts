@@ -120,7 +120,7 @@ const FOLLOWUP_REQUEST =
 const TIP_REQUEST =
   /\b(?:defense tip|scam tip|safety tip|quick tip|another tip|next tip|more tips|how (?:to|do i) spot|how to protect)\b|^\s*(?:tip|tips)\s*[?.!]*$/i;
 const ABOUT_SWIFTLEARN_REQUEST =
-  /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b/i;
+  /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b|^\s*swift ?learn(?:\s+please)?\s*[?.!]*$/i;
 const ASK_HUMAN_FIRST_REQUEST =
   /\b(?:ask (?:a )?human first|human first rule|responsible ai|core principles)\b/i;
 
@@ -393,7 +393,7 @@ export function startCheckCallIntro(session: SessionState): string {
 export function flagActiveScam(session: SessionState): string {
   const scenario = session.activeScenario;
   if (!scenario) {
-    return "No drill is running yet! Press 1 or say start a drill to jump into Spot the Scam.";
+    return "No drill is running yet! Say start a drill or press 1 to jump into Spot the Scam.";
   }
   session.mode = "debrief";
   session.drillsCompleted += 1;
@@ -429,9 +429,9 @@ export function autoDebriefActiveScam(session: SessionState): string | null {
 export function getRoleplayHint(session: SessionState): string {
   const scenario = session.activeScenario;
   if (!scenario) {
-    return "Press 1 to start a Spot the Scam drill first, then press 2 anytime you want a hint.";
+    return "Say start a drill or press 1 first, then say hint or press 2 anytime you want a clue.";
   }
-  return `Coach Gia hint: ${scenario.hint} Push back by voice, or press 1 to flag the scam.`;
+  return `Coach Gia hint: ${scenario.hint} Push back by voice, or say scam or press 1 to flag it.`;
 }
 
 export function presentDefenseTip(session: SessionState): { picked: DefenseTip; spoken: string } {
@@ -466,7 +466,7 @@ export function presentNewsStory(
     const cleanTopic = options.topic.trim();
     const matched = findMatchingNewsStory(safeStories, cleanTopic, session.seenNewsKeys);
     if (!matched) {
-      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, press 1 for a Spot the Scam drill, 2 for a defense tip, or 3 to check a call?`;
+      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Say next story for our latest headline, say start a drill or press 1, say defense tip or press 2, or say check a call or press 3.`;
       session.activeNewsStory = null;
       session.activeScenario = null;
       session.activeTip = null;

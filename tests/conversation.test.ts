@@ -54,6 +54,13 @@ describe("planTurn", () => {
       assert.match(about.text, /49 free online courses/);
       assert.equal(about.storeInHistory, true);
     }
+
+    const shortSwiftLearn = planTurn(session, "SwiftLearn");
+    assert.equal(shortSwiftLearn.type, "speak");
+    if (shortSwiftLearn.type === "speak") {
+      assert.match(shortSwiftLearn.text, /49 free online courses/);
+      assert.equal(shortSwiftLearn.storeInHistory, true);
+    }
   });
 
   it("handles in-roleplay callouts, hints, pushback, and clean exits", () => {

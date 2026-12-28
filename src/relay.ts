@@ -462,7 +462,7 @@ async function streamLlmTurn(
     if (!isAbort(error) && isCurrentTurn(session.callSid, mySeq)) {
       failed = true;
       logSafe("llm stream failed", error);
-      assembled = "Hmm, my wires tangled for a second. Say that one more time, or press 1 to flag the scam.";
+      assembled = "Hmm, my wires tangled for a second. Say that one more time, or say scam or press 1 to flag it.";
       sendText(socket, assembled, false);
     }
   } finally {

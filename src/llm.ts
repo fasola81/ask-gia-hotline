@@ -6,7 +6,7 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Coach Gia here, let's keep our practice drill friendly and safe! Press 1 for Spot the Scam, 2 for defense tips, 3 to check a call, or 8 for live AI news.";
+  "Coach Gia here, let's keep our practice drill friendly and safe! Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.";
 
 const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 

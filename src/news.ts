@@ -28,7 +28,7 @@ const DEFAULT_TIMEOUT_MS = 4_000;
 export const NEWS_LOOKBACK_DAYS = 14;
 
 export const NEWS_EXHAUSTED_SPOKEN =
-  "We have run out of recent news stories from the last two weeks! Check back later to hear the latest news stories from SwiftLearn.ai, or press 1 for a Spot the Scam drill, 2 for a defense tip, or 3 to check a call you received.";
+  "We have run out of recent news stories from the last two weeks! Check back later for more from SwiftLearn.ai, or say start a drill or press 1, say defense tip or press 2, or say check a call or press 3.";
 
 export const FALLBACK_NEWS_STORIES: NewsStory[] = [
   {

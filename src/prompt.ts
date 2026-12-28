@@ -12,28 +12,28 @@ export type CallSummary = {
 };
 
 export const WELCOME_GREETING =
-  "Hello there, I am Gia, an AI safety trainer from SwiftLearn dot A I, not a person, so please skip real private info. Press 1 to spar in a live Spot the Scam drill with another AI voice, 2 for quick defense tips, or 3 to ask me if a real call you got was a scam. You can also press 8 for AI news, 9 to learn about SwiftLearn dot A I, or just talk whenever you are ready.";
+  "Hello there, I am Gia, an AI safety trainer from SwiftLearn dot A I, not a person, so please skip real private info. Say start a drill or press 1 to spar with another AI voice, say defense tip or press 2, or say check a call or press 3 if you got a suspicious call. You can also say AI news or press 8, or say SwiftLearn or press 9 anytime.";
 
 export const CHECK_CALL_INTRO_SPOKEN =
   "Coach Gia here! Tell me what happened on the call you are unsure about, skipping any real names or phone numbers, and I will help you figure out if it sounds like a scam. For example, maybe someone called asking for gift cards or a texted security code.";
 
 export const ABOUT_SWIFTLEARN_SPOKEN =
-  "SwiftLearn dot A I helps kids, families, and adults think first and use AI with care. We offer 49 free online courses, daily AI news, and hands-on classes in Springfield, New Jersey. Whenever you are ready, press 1 for a Spot the Scam drill, 2 for a defense tip, 3 to check a call, or 8 for live AI news.";
+  "SwiftLearn dot A I helps kids, families, and adults think first and use AI with care. We offer 49 free online courses, daily AI news, and hands-on classes in Springfield, New Jersey. Whenever you are ready, say start a drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.";
 
 export const ASK_HUMAN_FIRST_SPOKEN =
-  "SwiftLearn's Ask a Human First rule is built for moments like a scary phone call: pause, hang up, and check with a trusted person or dial the official number yourself. AI can clone a familiar voice or sound urgent, so always verify offline first. Press 1 to practice in a Spot the Scam drill, 2 for a defense tip, 3 to check a call, or 8 for live AI news.";
+  "SwiftLearn's Ask a Human First rule is built for moments like a scary phone call: pause, hang up, and check with a trusted person or dial the official number yourself. AI can clone a familiar voice or sound urgent, so always verify offline first. Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.";
 
 export const SILENCE_NUDGE_1 =
-  "Take your time. Whenever you are ready, press 1 for a Spot the Scam drill, 2 for a defense tip, 3 to check a suspicious call, 8 for AI news, or 9 for SwiftLearn dot A I.";
+  "Take your time. Whenever you are ready, say start a drill or press 1, say defense tip or press 2, say check a call or press 3, say AI news or press 8, or say SwiftLearn or press 9.";
 
 export const MAX_CALL_WRAP_UP_PREFIX =
   "Our six-minute hotline timer just chimed so we keep the line open for other callers!";
 
 export const HELP_SPOKEN =
-  "You can just talk or use your keypad! Press 1 for a Spot the Scam drill, 2 for quick defense tips, 3 to check a call you are unsure about, 8 for live AI news, 9 to learn about SwiftLearn dot A I, or say goodbye or press star to wrap up.";
+  "You can speak naturally or use your keypad! Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, say AI news or press 8, say SwiftLearn or press 9, or say goodbye or press star to wrap up.";
 
 export const ROLEPLAY_HELP_SPOKEN =
-  "Coach Gia here for a quick pause: talk back to challenge the caller, press 1 or say scam to flag the trap, press 2 for a hint, press 3 for a new scenario, 8 for AI news, or 9 for SwiftLearn dot A I.";
+  "Coach Gia here for a quick pause: talk back to challenge the caller, say scam or press 1 to flag the trap, say hint or press 2, say next scenario or press 3, or say AI news or press 8.";
 
 export const THINKING_PAUSE_SPOKEN =
   "Take your time! Let me know whenever you are ready.";
@@ -96,7 +96,7 @@ export function buildSystemPrompt(state: PromptState): string {
         `- Start with: "Time! Coach Gia stepping in to break down the ${sc.title}."`,
         `- Briefly explain the two red flags: ${sc.redFlags[0]}, and ${sc.redFlags[1]}.`,
         `- Give the defense habit: ${sc.defenseHabit}`,
-        `- End by inviting them to press 1 for the next drill, 2 for a defense tip, 3 to check a call, or 8 for live AI news.`,
+        `- End by inviting them to say next drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.`,
       );
       return lines.join("\n");
     }
@@ -114,7 +114,7 @@ export function buildSystemPrompt(state: PromptState): string {
     lines.push(
       `- Coach Gia debrief mode after the "${sc.title}" drill.`,
       `- Key red flags were: ${sc.redFlags[0]}; ${sc.redFlags[1]}. Defense habit: ${sc.defenseHabit}`,
-      `- Answer the caller's follow-up clearly in 2 to 3 crisp spoken sentences (under 45 words), then calmly invite press 1 for another drill, 2 for a defense tip, 3 to check a call, or 8 for live AI news.`,
+      `- Answer the caller's follow-up clearly in 2 to 3 crisp spoken sentences (under 45 words), then calmly invite them to say next drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.`,
     );
     return lines.join("\n");
   }
@@ -125,7 +125,7 @@ export function buildSystemPrompt(state: PromptState): string {
       `- Reply in 2 to 3 crisp spoken sentences (under 50 words):`,
       `  1. Give a clear verdict upfront (strong scam warning, suspicious, or how to verify safely).`,
       `  2. Name 1 to 2 concrete red flags from their description (gift cards, secrecy, urgency, one-time codes, remote access, spoofed caller ID).`,
-      `  3. Give one immediate safe next step (hang up, do not send payment or codes, call back on an official number or ask a trusted human first), then invite a follow-up question or press 1 for a drill, 2 for a defense tip, or 8 for live AI news.`,
+      `  3. Give one immediate safe next step (hang up, do not send payment or codes, call back on an official number or ask a trusted human first), then invite a follow-up question or say start a drill or press 1, say defense tip or press 2, or say AI news or press 8.`,
       `- Remind gently if needed not to share real personal info or card numbers.`,
     );
     return lines.join("\n");
@@ -138,7 +138,7 @@ export function buildSystemPrompt(state: PromptState): string {
       `  Title: "${story.title}"`,
       `  Facts: ${story.summary}`,
       `  Why it matters: ${story.whyItMatters}`,
-      `- Ground your answer strictly in these facts and cite ${story.sourceName} if helpful. Connect to verifying claims or phone/AI safety when natural. Invite a follow-up, next story, a Spot the Scam drill (press 1), a defense tip (press 2), or checking a call (press 3).`,
+      `- Ground your answer strictly in these facts and cite ${story.sourceName} if helpful. Connect to verifying claims or phone/AI safety when natural. Invite a follow-up, next story, say start a drill or press 1, say defense tip or press 2, or say check a call or press 3.`,
     );
     return lines.join("\n");
   }
@@ -149,14 +149,14 @@ export function buildSystemPrompt(state: PromptState): string {
       `- Active Scam-Defense Tip (${tip.topic}):`,
       `  Tip: ${tip.tip}`,
       `  Habit: ${tip.habit}`,
-      `- Answer the caller's follow-up with one crisp, relatable real-world example in 2 to 3 spoken sentences, then invite press 1 for a drill, 2 for another tip, 3 to check a call, or 8 for live AI news.`,
+      `- Answer the caller's follow-up with one crisp, relatable real-world example in 2 to 3 spoken sentences, then invite them to say start a drill or press 1, say another tip or press 2, say check a call or press 3, or say AI news or press 8.`,
     );
     return lines.join("\n");
   }
 
   lines.push(
     `- Explore mode: speak as warm Coach Gia answering AI-safety or scam-defense questions concisely (under 45 words, 2 to 3 sentences).`,
-    `- Invite them to press 1 to try Spot the Scam, 2 for defense tips, 3 to check a suspicious call, or 8 for AI news. Do not pitch SwiftLearn.ai unless asked.`,
+    `- Invite them to say start a drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8. Do not pitch SwiftLearn.ai unless asked.`,
   );
   return lines.join("\n");
 }

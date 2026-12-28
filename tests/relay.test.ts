@@ -126,7 +126,10 @@ describe("ConversationRelay websocket", () => {
       assert.match(joinTokens(about), /49 free online courses/);
 
       const help = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-      assert.match(joinTokens(help), /Press 1 for a Spot the Scam drill, 2 for quick defense tips, 3 to check a call/);
+      assert.match(
+        joinTokens(help),
+        /Say start a drill or press 1, say defense tip or press 2, say check a call or press 3/,
+      );
 
       const voiceClone = await collectTurn(socket, [
         { type: "prompt", voicePrompt: "try the voice clone scam", last: true },
@@ -299,8 +302,9 @@ describe("ConversationRelay websocket", () => {
       const greeting = joinTokens(replies);
 
       assert.match(greeting, /^Hello there, I am Gia, an A-I safety trainer/);
-      assert.match(greeting, /2 for quick defense tips, or 3 to ask me if a real call you got was a scam/);
-      assert.match(greeting, /press 8 for A-I news, 9 to learn about SwiftLearn dot A-I/);
+      assert.match(greeting, /Say start a drill or press 1 to spar with another A-I voice/);
+      assert.match(greeting, /say defense tip or press 2, or say check a call or press 3/);
+      assert.match(greeting, /say A-I news or press 8, or say SwiftLearn or press 9 anytime\.$/);
     } finally {
       socket.close();
       await close();
@@ -338,7 +342,10 @@ describe("ConversationRelay websocket", () => {
         socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
       });
 
-      assert.match(nudge, /press 1 for a Spot the Scam drill, 2 for a defense tip, 3 to check a suspicious call, 8 for A-I news/i);
+      assert.match(
+        nudge,
+        /say start a drill or press 1, say defense tip or press 2, say check a call or press 3, say A-I news or press 8, or say SwiftLearn or press 9/i,
+      );
       await wait(100);
       assert.equal(turns.length, 2);
 

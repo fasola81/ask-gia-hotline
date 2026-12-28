@@ -236,7 +236,7 @@ export function formatScenarioDebriefSpoken(scenario: ScamScenario, caughtByCall
   const intro = caughtByCaller
     ? `Freeze! Coach Gia here, nice catch on the ${scenario.title}!`
     : `Coach Gia jumping in! Since you stayed quiet, here is what just happened in the ${scenario.title}.`;
-  return `${intro} Two big red flags were ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. ${scenario.defenseHabit} Press 1 for another drill, 2 for a defense tip, 3 to check a call you received, or 8 for live AI news.`;
+  return `${intro} Two big red flags were ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. ${scenario.defenseHabit} Say next drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.`;
 }
 
 export function pickDefenseTip(usedIds: Set<string>): DefenseTip {
@@ -253,5 +253,5 @@ export function pickDefenseTip(usedIds: Set<string>): DefenseTip {
 
 export function formatDefenseTipSpoken(tip: DefenseTip, isFirst: boolean): string {
   const intro = isFirst ? "Quick defense tip:" : "Here is another defense tip:";
-  return `${intro} ${tip.tip} ${tip.habit} Press 1 for a Spot the Scam drill, 2 for another tip, 3 to check a suspicious call, or 8 for live AI news.`;
+  return `${intro} ${tip.tip} ${tip.habit} Say start a drill or press 1, say another tip or press 2, say check a call or press 3, or say AI news or press 8.`;
 }
