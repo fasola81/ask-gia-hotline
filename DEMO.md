@@ -30,7 +30,7 @@
 
 ## 3. Live Call Script (Target Length: ~2:30 — strictly under 3:00!)
 
-> **Tip:** Speak clearly and pause 1–2 seconds after Gia finishes (except the intentional barge-in in Drill 1!). There is a 1-second cut-through pause when the call first connects — wait for Gia to say *"Hello there, I am Gia..."*.
+> **Tip:** Speak clearly and pause 1–2 seconds after Gia finishes (except the intentional barge-in in Drill 1!). There is a 5-second connection pause when the call first connects — wait for Gia to say *"Hello there, I am Gia..."*.
 
 - **0:00–0:15 — Call Connects (Coach Gia — Jessica's voice)**
   - Wait for Gia's opening greeting to finish introducing the options.

@@ -15,7 +15,7 @@ A real-time **AI voice-scam and deepfake defense sparring NPC** over a real phon
 
 1. A caller dials **+1 908 317 3744**.
 2. Twilio requests TwiML from `POST /voice` and receives `<Pause length="1"/>` plus `<Connect><ConversationRelay>` with `backgroundnoisereduction="true"` pointing at `wss://YOUR_HOST/ws`.
-3. On WebSocket `setup`, the server proactively warms the 14-day news cache and waits `700ms` before streaming Gia’s sentence-chunked welcome greeting (disclosing upfront that she is an AI safety trainer, not a person, with a brief privacy reminder).
+3. On WebSocket `setup`, the server proactively warms the 14-day news cache and waits `4s` (5s total including the 1s TwiML pause) before streaming Gia’s sentence-chunked welcome greeting (disclosing upfront that she is an AI safety trainer, not a person, with a brief privacy reminder).
 4. **Press `1` or say *"start a drill"*** to enter one of 6 fictional Spot the Scam scenarios. Twilio ConversationRelay switches **voices mid-call over the live WebSocket** (`type: "config"`) from Coach Gia (**Jessica**) to a distinct actor voice (**Mark**, **Sarah**, or **Brian**) playing the fictional caller — Fake Bank Fraud Alert, AI Voice-Clone Family Emergency, Fake IT Helpdesk, Parcel Customs Fee, AI-Cloned Boss Invoice, or Utility Shutoff. You can also ask by topic, e.g. *"try the voice clone scam"*.
 5. **During a live drill:** push back by voice or interrupt mid-sentence (`utteranceUntilInterrupt` memory keeps the actor reacting naturally). Press **`1`** (or say *"that's a scam"* / *"flag it"*) to snap back instantly to **Coach Gia’s voice** for the debrief (2 red flags + defense habit). Press **`2`** for a Coach Gia hint, or **`3`** for the next scenario. **If you stay silent for ~8 seconds after a scenario finishes**, Coach Gia automatically jumps back in to explain what just happened — and also auto-debriefs after 3 sparring turns.
 6. **From the lobby:** press **`2`** for 10 practical phone-scam defense tips, **`3`** to **Check a Call** (describe a real call you are unsure about — e.g. someone asking for gift cards — and Coach Gia evaluates whether it sounds like a scam), **`8`** for live AI news from the past 14 days of `https://swiftlearn.ai/api/ai-news` (with topic search and source-cited follow-ups), **`9`** for optional info about SwiftLearn.ai, **`0`** for help, and **`*`** (or *"goodbye"*) for a recap of drills flagged, scam checks, news stories, and tips.
@@ -57,7 +57,7 @@ sequenceDiagram
     Twilio->>Gia: POST /voice (signed)
     Gia-->>Twilio: Pause 1s + ConversationRelay TwiML
     Twilio->>Gia: WSS setup
-    Note over Gia: Warm news cache + 700ms settle
+    Note over Gia: Warm news cache + 4s settle (5s total)
     Gia-->>Twilio: Sentence-chunked welcome greeting
     Caller->>Twilio: DTMF 1 or "start a drill"
     Gia-->>Twilio: Fictional scammer opening line
@@ -74,7 +74,7 @@ sequenceDiagram
 
 Real PSTN phone testing revealed several edge cases that shaped the production pipeline:
 
-1. **Zero-clipping opening greeting:** Moving off TwiML `welcomeGreeting` to `<Pause length="1"/>`, `backgroundnoisereduction="true"`, and a post-`setup` `700ms` WebSocket settle eliminated opening audio clipping and static.
+1. **Zero-clipping opening greeting:** Moving off TwiML `welcomeGreeting` to `<Pause length="1"/>`, `backgroundnoisereduction="true"`, and a post-`setup` `4s` WebSocket settle (5s total opening pause) eliminated opening audio clipping and static.
 2. **Smooth first-call ElevenLabs audio:** `createSpeechChunker()` buffers raw LLM micro-tokens into natural sentence/clause chunks, `splitIntoSpokenChunks()` splits deterministic replies cleanly, and Jessica is tuned to `flash_v2_5-0.95_0.75_0.75` (speed `0.95`, stability `0.75`, similarity `0.75`).
 3. **Multi-voice mid-call switching (zero reconnects):** Every drill sends Twilio ConversationRelay’s official `{ type: "config", language: { code: "en-US", ttsProvider: "ElevenLabs", voice } }` payload (with `events="config-updated"` enabled) to hand off cleanly at turn boundaries between **Coach Gia** (`Jessica`) and three distinct actor voices (**Mark**, **Sarah**, **Brian**) across the 6 scenarios.
 4. **Defense-in-depth safety & PII blocking:** Local checks intercept phone numbers, emails, names, addresses, schools, ages, spaced 16-digit credit card numbers, distress phrases, and prompt injections **before** Gemini is called (`storeInHistory: false`).
