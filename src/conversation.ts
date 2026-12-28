@@ -100,7 +100,7 @@ const HINT_REQUEST =
 const NEXT_DRILL_REQUEST =
   /\b(?:next (?:scenario|drill|scam)|different (?:scenario|drill|scam)|another (?:scenario|drill|scam)|skip(?: this(?: one)?)?|new scenario)\b/i;
 const START_DRILL_REQUEST =
-  /\b(?:start(?: a)? drill|spot the scam|try a drill|practice drill|run a drill|do a drill|play(?: a)? (?:drill|game|scam)?|test me|roleplay|role play|surprise me|give me a scam)\b/i;
+  /\b(?:start(?: a)? drill|spot the scam|try a drill|practice drill|run a drill|do a drill|play(?: a)? (?:drill|game|scam)|test me|roleplay|role play|surprise me|give me a scam)\b|^\s*(?:a\s+)?drills?\s*[.?!]*$/i;
 const DEBRIEF_NEXT_REQUEST =
   /^\s*(?:yes|yeah|yep|sure|okay|ok|next|next one|another|another one|ready|let'?s go|go ahead|bring it on)(?:\s+please)?\s*[.?!]*$/i;
 const SCENARIO_TOPIC_VERB =
@@ -109,7 +109,7 @@ const SCENARIO_TOPIC_VERB =
 const CHECK_CALL_EXIT_FROM_ROLEPLAY =
   /\b(?:check a (?:real |suspicious )?call|i got a (?:suspicious |weird )?call|someone (?:just )?called me)\b/i;
 const CHECK_CALL_INTRO_REQUEST =
-  /\b(?:check a(?: real| suspicious)? call|ask about a(?: scam)? call|unsure about a call|evaluate a call|scam check|was it a scam|check a call i got)\b/i;
+  /\b(?:check a(?: real| suspicious)? call|ask about a(?: scam)? call|unsure about a call|evaluate a call|scam check|was it a scam|check a call i got)\b|^\s*check(?:\s+(?:a\s+)?call)?\s*[.?!]*$/i;
 const CHECK_CALL_STORY_REQUEST =
   /\b(?:someone (?:just )?called|somebody (?:just )?called|i got a call|i received a call|a caller (?:just )?asked|they asked (?:me )?for (?:gift cards?|a code|money|wire|bitcoin|crypto)|is it a scam if|was that a scam|could that be a scam|sounds? like a scam)\b/i;
 
@@ -249,6 +249,29 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     };
   }
 
+  // While in Check-a-Call mode, only short explicit commands may switch modes so
+  // stories mentioning "Google Play", "try", "bank", or "power" never hijack into a drill.
+  if (session.mode === "check") {
+    if (wordCount <= 6) {
+      if (CHECK_CALL_INTRO_REQUEST.test(normalized)) {
+        return { type: "check_call" };
+      }
+      if (TIP_REQUEST.test(normalized)) {
+        return { type: "tip" };
+      }
+      if (SCENARIO_TOPIC_VERB.test(normalized)) {
+        const matched = findScenarioByTopic(normalized);
+        if (matched) {
+          return { type: "start_drill", scenarioId: matched.id };
+        }
+      }
+      if (NEXT_DRILL_REQUEST.test(normalized) || START_DRILL_REQUEST.test(normalized)) {
+        return { type: "start_drill" };
+      }
+    }
+    return { type: "llm", userText: normalized };
+  }
+
   // Follow-ups on the active defense tip or debrief.
   if (
     (session.mode === "tip" && session.activeTip) ||
@@ -278,7 +301,7 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
   }
 
   // Explicit scam scenario selection by topic (e.g., "try the voice clone scam").
-  if (SCENARIO_TOPIC_VERB.test(normalized)) {
+  if (wordCount <= 8 && SCENARIO_TOPIC_VERB.test(normalized)) {
     const matched = findScenarioByTopic(normalized);
     if (matched) {
       return { type: "start_drill", scenarioId: matched.id };

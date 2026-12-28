@@ -92,6 +92,10 @@ describe("planTurn", () => {
 
     // Stories containing digits must NOT be swallowed as spoken option numbers.
     assert.deepEqual(planTurn(session, "someone called asking for 3 gift cards"), {
+      type: "llm",
+      userText: "someone called asking for 3 gift cards",
+    });
+    assert.deepEqual(planTurn(createSession("CA_STORY_EXPLORE"), "someone called asking for 3 gift cards"), {
       type: "check_call",
       userText: "someone called asking for 3 gift cards",
     });
@@ -102,6 +106,48 @@ describe("planTurn", () => {
     if (pause.type === "speak") {
       assert.match(pause.text, /take your time/i);
     }
+  });
+
+  it("keeps multi-word scam stories in check mode and matches clipped barge-in commands", () => {
+    const session = createSession("CA_CHECK_GUARD");
+    startCheckCallIntro(session);
+    assert.equal(session.mode, "check");
+
+    const hijackStories = [
+      "someone called me asking for a Google Play gift card to avoid losing my account",
+      "they tried to get my bank security code over the phone and kept rushing me",
+      "they wanted me to do a wire transfer from my bank before the timer ran out",
+      "how do I protect myself from this utility shutoff scam that just called my house",
+    ];
+    for (const story of hijackStories) {
+      assert.deepEqual(
+        planTurn(session, story),
+        { type: "llm", userText: story },
+        `should stay in check mode: ${story}`,
+      );
+    }
+
+    // Short explicit commands still exit check mode cleanly.
+    assert.deepEqual(planTurn(session, "start a drill"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "drill"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
+    assert.deepEqual(planTurn(session, "1"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "2"), { type: "tip" });
+    assert.deepEqual(planTurn(session, "3"), { type: "check_call" });
+    assert.deepEqual(planTurn(session, "try the voice clone scam"), {
+      type: "start_drill",
+      scenarioId: "cloned-voice-family",
+    });
+
+    // Explore mode clipped commands and bare "Google Play" safety.
+    const explore = createSession("CA_EXPLORE_CLIPPED");
+    assert.deepEqual(planTurn(explore, "drill"), { type: "start_drill" });
+    assert.deepEqual(planTurn(explore, "a drill"), { type: "start_drill" });
+    assert.deepEqual(planTurn(explore, "check"), { type: "check_call" });
+    assert.notEqual(
+      planTurn(explore, "someone asked for a Google Play gift card").type,
+      "start_drill",
+    );
   });
 
   it("handles in-roleplay callouts, hints, pushback, and clean exits", () => {

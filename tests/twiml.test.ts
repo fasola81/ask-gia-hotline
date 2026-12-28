@@ -21,7 +21,7 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /events="config-updated"/);
     assert.equal(xml.includes("welcomeGreeting="), false);
     assert.match(xml, /interruptible="any"/);
-    assert.match(xml, /interruptSensitivity="low"/);
+    assert.match(xml, /interruptSensitivity="medium"/);
     assert.match(xml, /echoPromptFiltering="false"/);
     assert.equal(xml.includes("ignoreBackchannel"), false);
     assert.match(

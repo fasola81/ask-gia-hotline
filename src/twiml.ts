@@ -23,13 +23,13 @@ export function buildVoiceTwiml(config: AppConfig): string {
     transcriptionProvider: "Deepgram",
     backgroundnoisereduction: "true",
     interruptible: "any",
-    interruptSensitivity: "low",
+    interruptSensitivity: "medium",
     echoPromptFiltering: false,
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
     events: "config-updated",
-    hints: "Gia, SwiftLearn, Spot the Scam, start a drill, next drill, scam, that's a scam, red flag, flag it, bank, security code, voice clone, grandparent, cousin, safe word, tech support, remote access, delivery, boss, invoice, utility, hint, next scenario, defense tip, another tip, check a call, was this a scam, gift cards, someone called me, repeat, help, goodbye",
+    hints: "Gia, SwiftLearn, Spot the Scam, start a drill, drill, next drill, scam, that's a scam, red flag, flag it, bank, security code, voice clone, grandparent, cousin, safe word, tech support, remote access, delivery, boss, invoice, utility, hint, next scenario, defense tip, another tip, check a call, was this a scam, gift cards, someone called me, repeat, help, goodbye",
   });
   return response.toString();
 }
