@@ -18,7 +18,6 @@ import {
 } from "./news.js";
 import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./safety.js";
 import {
-  ABOUT_SWIFTLEARN_SPOKEN,
   ASK_HUMAN_FIRST_SPOKEN,
   CHECK_CALL_INTRO_SPOKEN,
   HELP_SPOKEN,
@@ -105,22 +104,11 @@ const CHECK_CALL_INTRO_REQUEST =
 const CHECK_CALL_STORY_REQUEST =
   /\b(?:someone (?:just )?called|somebody (?:just )?called|i got a call|i received a call|a caller (?:just )?asked|they asked (?:me )?for (?:gift cards?|a code|money|wire|bitcoin|crypto)|is it a scam if|was that a scam|could that be a scam|sounds? like a scam)\b/i;
 
-const NEWS_REQUEST =
-  /\b(?:ai news|latest news|today'?s news|headlines|in the news|read the news|news update|news feed|tell me the news)\b|^\s*news\s*[?.!]*$/i;
-const NEXT_STORY_REQUEST =
-  /\b(?:next story|another story|more news|any more news|other news|next news|another news|more ai news|next headline|next update|next article|keep going with the news)\b/i;
-const MODE_NEXT_REQUEST =
-  /^\s*(?:next|next one|the next one|hear the next one|another|another one|keep going|go on|continue|more|any more|what else|skip|pass|yes|yeah|sure)(?:\s+please)?\s*[.?!]*$/i;
-const NEWS_TOPIC_REQUEST =
-  /\b(?:news|stories|story|headlines|articles?)\s+(?:about|on|for|regarding)\s+(.+?)\s*[.?!]*$/i;
-const NEWS_CATEGORY_REQUEST = /\b(safety|education|innovation)\s+news\b/i;
 const FOLLOWUP_REQUEST =
-  /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|give me an example|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
+  /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|give me an example|read more)\b/i;
 
 const TIP_REQUEST =
   /\b(?:defense tip|scam tip|safety tip|quick tip|another tip|next tip|more tips|how (?:to|do i) spot|how to protect)\b|^\s*(?:tip|tips)\s*[?.!]*$/i;
-const ABOUT_SWIFTLEARN_REQUEST =
-  /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b|^\s*swift ?learn(?:\s+please)?\s*[?.!]*$/i;
 const ASK_HUMAN_FIRST_REQUEST =
   /\b(?:ask (?:a )?human first|human first rule|responsible ai|core principles)\b/i;
 
@@ -227,27 +215,14 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
       }
       return { type: "check_call", userText: normalized };
     }
-    if (NEWS_REQUEST.test(normalized)) {
-      return { type: "news", next: false };
-    }
     if (TIP_REQUEST.test(normalized)) {
       return { type: "tip" };
-    }
-    if (wordCount <= 9 && ABOUT_SWIFTLEARN_REQUEST.test(normalized)) {
-      return {
-        type: "speak",
-        text: ABOUT_SWIFTLEARN_SPOKEN,
-        endCall: false,
-        storeInHistory: true,
-        nextMode: "explore",
-      };
     }
     return { type: "llm", userText: normalized };
   }
 
-  // Follow-ups on the active news story, defense tip, debrief, or check-a-call.
+  // Follow-ups on the active defense tip or debrief.
   if (
-    (session.mode === "news" && session.activeNewsStory) ||
     (session.mode === "tip" && session.activeTip) ||
     (session.mode === "debrief" && session.activeScenario)
   ) {
@@ -265,38 +240,12 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return { type: "check_call" };
   }
 
-  // Live AI news intents (topic search, next story, general news).
-  const topicMatch = NEWS_TOPIC_REQUEST.exec(normalized);
-  if (topicMatch?.[1]) {
-    const topic = topicMatch[1].replace(/[.,!?]+$/, "").trim();
-    if (topic) {
-      return { type: "news", next: false, topic };
-    }
-  }
-
-  const categoryMatch = NEWS_CATEGORY_REQUEST.exec(normalized);
-  if (categoryMatch?.[1]) {
-    return { type: "news", next: false, topic: categoryMatch[1].toLowerCase() };
-  }
-
-  if (NEXT_STORY_REQUEST.test(normalized)) {
-    return { type: "news", next: true };
-  }
-
-  if (session.mode === "news" && MODE_NEXT_REQUEST.test(normalized)) {
-    return { type: "news", next: true };
-  }
-
-  if (NEWS_REQUEST.test(normalized)) {
-    return { type: "news", next: false };
-  }
-
   // Quick defense tips.
   if (TIP_REQUEST.test(normalized)) {
     return { type: "tip" };
   }
 
-  if (session.mode === "tip" && MODE_NEXT_REQUEST.test(normalized)) {
+  if (session.mode === "tip" && DEBRIEF_NEXT_REQUEST.test(normalized)) {
     return { type: "tip" };
   }
 
@@ -322,17 +271,6 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return {
       type: "speak",
       text: ASK_HUMAN_FIRST_SPOKEN,
-      endCall: false,
-      storeInHistory: true,
-      nextMode: "explore",
-    };
-  }
-
-  // Optional last topic: learn about SwiftLearn.ai.
-  if (wordCount <= 9 && ABOUT_SWIFTLEARN_REQUEST.test(normalized)) {
-    return {
-      type: "speak",
-      text: ABOUT_SWIFTLEARN_SPOKEN,
       endCall: false,
       storeInHistory: true,
       nextMode: "explore",
@@ -429,9 +367,9 @@ export function autoDebriefActiveScam(session: SessionState): string | null {
 export function getRoleplayHint(session: SessionState): string {
   const scenario = session.activeScenario;
   if (!scenario) {
-    return "Say start a drill or press 1 first, then say hint or press 2 anytime you want a clue.";
+    return "Say start a drill or press 1 first, then say hint or press 2.";
   }
-  return `Coach Gia hint: ${scenario.hint} Push back by voice, or say scam or press 1 to flag it.`;
+  return `Coach Gia hint: ${scenario.hint} Push back, or say scam or press 1.`;
 }
 
 export function presentDefenseTip(session: SessionState): { picked: DefenseTip; spoken: string } {

@@ -65,14 +65,11 @@ describe("SCAM_SCENARIOS", () => {
     assert.match(caught, /^Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
     assert.match(
       caught,
-      /Say next drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8\.$/,
+      /What should we do next\? Say next drill or press 1, defense tip or press 2, or check a call or press 3\.$/,
     );
 
     const missed = formatScenarioDebriefSpoken(bank, false);
-    assert.match(
-      missed,
-      /^Coach Gia jumping in! Since you stayed quiet, here is what just happened in the Fake Bank Fraud Alert\./,
-    );
+    assert.match(missed, /^Coach Gia jumping in on the Fake Bank Fraud Alert!/);
   });
 });
 
@@ -93,7 +90,7 @@ describe("DEFENSE_TIPS", () => {
     assert.equal(seen.has(wrapped.id), true);
     assert.equal(used.size, 1);
 
-    assert.match(formatDefenseTipSpoken(DEFENSE_TIPS[0]!, true), /^Quick defense tip:/);
-    assert.match(formatDefenseTipSpoken(DEFENSE_TIPS[1]!, false), /^Here is another defense tip:/);
+    assert.match(formatDefenseTipSpoken(DEFENSE_TIPS[0]!, true), /^Quick tip:/);
+    assert.match(formatDefenseTipSpoken(DEFENSE_TIPS[1]!, false), /^Another tip:/);
   });
 });

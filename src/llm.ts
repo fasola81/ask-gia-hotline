@@ -6,7 +6,7 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Coach Gia here, let's keep our practice drill friendly and safe! Say start a drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.";
+  "Let's keep this safe! Say start a drill or press 1, defense tip or press 2, or check a call or press 3.";
 
 const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 
@@ -16,32 +16,27 @@ const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
     test: /someone called.*gift card|asked for gift cards|was that a scam|is (?:it|that) a scam/i,
     reply:
-      "That sounds strongly like a scam! No real utility, bank, or relative asks for gift cards or urgent payment over the phone. Do not buy or send anything, hang up, and verify using an official number or trusted person.",
+      "Strong scam warning: real companies never demand gift cards under urgent threat. Hang up, send nothing, and verify on your official bill.",
   },
   {
     test: /safe word|prove who you are|secret word/i,
     reply:
-      "Wait, come on, I am panicked at the tow lot and cannot think straight right now! Just grab the gift card quickly before they lock the car up.",
+      "My head is spinning after the crash, I cannot recall it. Please just grab that gift card right now.",
   },
   {
     test: /texted code|six-digit|why would my bank|bank ask/i,
     reply:
-      "Our hold queue takes forty-five minutes, and this wire will clear in seconds! I just need that fictional six-digit code right away to block it.",
+      "The hold queue takes forty-five minutes and the wire clears now. Read me that six-digit code to stop it.",
   },
   {
     test: /remote|pairing code|virus|laptop|computer/i,
     reply:
-      "My direct support line closes in two minutes and your ticket is already flagged as critical. Just read back the pairing code so I can stop the traffic.",
-  },
-  {
-    test: /tell me more|more about that|what did it say/i,
-    reply:
-      "That report shows why verifying claims and slowing down before acting protects families from AI-assisted scams. Press 1 for a drill, 2 for the next story, or 3 for a tip.",
+      "My line closes in two minutes and your ticket is critical. Read back the pairing code now.",
   },
   {
     test: /give me an example|example/i,
     reply:
-      "For instance, a caller spoofing your bank's name rushes you with a sixty-second countdown, which is your cue to hang up and dial the number on your card. Want to try a drill?",
+      "A spoofed bank caller rushes you with a sixty-second countdown, which is your cue to hang up and call your card number.",
   },
 ];
 

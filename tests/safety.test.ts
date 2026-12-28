@@ -21,7 +21,7 @@ describe("inspectCallerSpeech", () => {
   it("blocks spaced 16-digit credit card numbers as PII", () => {
     const result = inspectCallerSpeech("my card is 4111 1111 1111 1111");
     assert.equal(result.kind, "pii");
-    assert.match(result.spoken, /Coach Gia here/i);
+    assert.match(result.spoken, /safety timeout/i);
     assert.match(result.spoken, /card numbers/i);
   });
 

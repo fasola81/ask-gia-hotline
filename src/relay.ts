@@ -18,10 +18,10 @@ import {
 import type { LlmClient } from "./llm.js";
 import { createStaticNewsProvider, type NewsProvider } from "./news.js";
 import {
-  ABOUT_SWIFTLEARN_SPOKEN,
   buildSystemPrompt,
   HELP_SPOKEN,
   MAX_CALL_WRAP_UP_PREFIX,
+  NEXT_OPTIONS_PROMPT,
   ROLEPLAY_HELP_SPOKEN,
   SILENCE_NUDGE_1,
   signOff,
@@ -47,11 +47,11 @@ export type RelayOptions = {
   ttsProvider?: string;
 };
 
-const DEFAULT_COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75";
+const DEFAULT_COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75";
 const DEFAULT_TTS_PROVIDER = "ElevenLabs";
 const DEFAULT_GREETING_DELAY_MS = 4_000;
 const DEFAULT_SILENCE_NUDGE_MS = 20_000;
-const DEFAULT_ROLEPLAY_SILENCE_MS = 8_000;
+const DEFAULT_ROLEPLAY_SILENCE_MS = 6_000;
 const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
 const DTMF_INTERRUPT_GRACE_MS = 350;
 
@@ -242,34 +242,6 @@ async function handleMessage(
         speak(socket, spoken, true);
         scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       }
-      return;
-    }
-    if (digit === "8") {
-      abortTurn(callSid);
-      session.newsFetchInFlight = true;
-      let stories;
-      try {
-        stories = await opts.news.getStories();
-      } finally {
-        if (sessions.get(callSid) === session) {
-          session.newsFetchInFlight = false;
-        }
-      }
-      if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
-        return;
-      }
-      const spoken = presentNewsStory(session, stories, session.mode === "news");
-      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
-      speak(socket, spoken, true);
-      scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
-      return;
-    }
-    if (digit === "9") {
-      abortTurn(callSid);
-      rememberEducationalTurn(session, "Tell me about SwiftLearn.ai.", ABOUT_SWIFTLEARN_SPOKEN);
-      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
-      speak(socket, ABOUT_SWIFTLEARN_SPOKEN, true);
-      scheduleSilenceNudge(socket, session, ABOUT_SWIFTLEARN_SPOKEN, opts, hasCustomEstimator);
       return;
     }
     abortTurn(callSid);
@@ -509,12 +481,23 @@ async function streamLlmTurn(
     return;
   }
 
-  rememberAssistant(session, trimmed);
+  let finalSpoken = trimmed;
+  if (!failed && session.mode === "check" && !/\bpress\s+[123]\b/i.test(trimmed)) {
+    const sep = /\s$/.test(assembled) ? "" : " ";
+    const promptChunks = splitIntoSpokenChunks(NEXT_OPTIONS_PROMPT);
+    for (let i = 0; i < promptChunks.length; i += 1) {
+      const piece = i === 0 ? `${sep}${promptChunks[i]!}` : promptChunks[i]!;
+      sendText(socket, piece, false);
+    }
+    finalSpoken = `${trimmed} ${NEXT_OPTIONS_PROMPT}`;
+  }
+
+  rememberAssistant(session, finalSpoken);
   const totalMs = Date.now() - llmStartMs;
   console.log(`relay llm firstTokenMs=${firstTokenMs ?? totalMs} totalMs=${totalMs} mode=${session.mode}`);
   sendText(socket, "", true);
   session.speaking = false;
-  scheduleSilenceNudge(socket, session, trimmed, opts, hasCustomEstimator);
+  scheduleSilenceNudge(socket, session, finalSpoken, opts, hasCustomEstimator);
 }
 
 function currentSummary(session: SessionState) {

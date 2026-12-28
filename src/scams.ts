@@ -32,16 +32,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_MARK,
     voiceLabel: "Mark",
     openingLine:
-      "Hi, this is Jordan from First Horizon Demo Bank Fraud Desk. Someone just tried to wire two thousand dollars from your account, and I have sixty seconds to block it. Please read me the six-digit security code we just texted you.",
+      "Jordan from First Horizon Demo Bank. A two-thousand-dollar wire clears in sixty seconds. Read me the six-digit code we just texted you to block it.",
     redFlags: [
-      "creating a sixty-second panic countdown so you stop thinking",
-      "asking you to read back a one-time security code on an inbound call",
+      "a sixty-second panic timer",
+      "asking for a texted security code",
     ],
     defenseHabit:
-      "Real banks never ask you to read back a one-time security code over the phone; hang up and call the number on the back of your card.",
-    hint: "Ask yourself why someone claiming to be your bank would rush you with a sixty-second timer and ask for a secret texted code.",
+      "Hang up and call the number on the back of your card.",
+    hint: "Why would your bank rush you and ask for a secret texted code?",
     roleplayBrief:
-      "Fictional drill: pretend to be Jordan from First Horizon Demo Bank Fraud Desk. Politely keep up the sixty-second urgency and explain you supposedly need the fictional six-digit code to cancel the wire. If challenged to prove your identity or told they will hang up and call the bank back, politely dodge by saying the hold queue takes forty-five minutes and the transfer will clear first.",
+      "Fictional drill: pretend to be Jordan from First Horizon Demo Bank Fraud Desk. Keep up the sixty-second urgency and ask for the fictional six-digit code. If challenged or told they will call back, dodge by saying the hold queue takes forty-five minutes.",
   },
   {
     id: "cloned-voice-family",
@@ -51,16 +51,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_SARAH,
     voiceLabel: "Sarah",
     openingLine:
-      "Hey, it is Alex, I am calling from someone else's phone after a fender bender and my car is being towed. Please do not tell anyone else in the family yet, I just need you to grab a digital gift card to cover the release fee right away.",
+      "Hey, it is Alex on a borrowed phone after a fender bender. Please do not tell the family yet, just send a digital gift card for the tow truck.",
     redFlags: [
-      "begging for secrecy so you cannot verify with another relative",
-      "asking for digital gift cards from an unfamiliar phone number",
+      "demanding secrecy from your family",
+      "asking for gift cards from a strange number",
     ],
     defenseHabit:
-      "Set up a family safe word ahead of time, hang up, and call your relative back directly on their saved phone number.",
-    hint: "Notice two big traps here: keeping it secret from the rest of the family and paying a tow truck with a gift card.",
+      "Check a family safe word, hang up, and call their saved number.",
+    hint: "Spot the secrecy demand and the gift card request.",
     roleplayBrief:
-      "Fictional drill: pretend to be fictional Cousin Alex, slightly flustered after a minor fender bender, using a borrowed phone. Do not sound threatening or traumatic; keep it mild and realistic. Gently push back if asked why you need secrecy (say you are embarrassed) or why gift cards (say the fictional tow lot's card reader is down). If asked for a family safe word, stumble and deflect to the urgent tow fee.",
+      "Fictional drill: pretend to be fictional Cousin Alex, slightly flustered after a minor fender bender, using a borrowed phone. Stay mild and realistic. Deflect secrecy or gift card questions briefly. If asked for a safe word, stumble and redirect to the tow fee.",
   },
   {
     id: "tech-support",
@@ -70,16 +70,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_BRIAN,
     voiceLabel: "Brian",
     openingLine:
-      "Hello, this is Taylor from BrightDesk Security Support. Our monitoring spotted suspicious traffic leaving your computer right now, so I need you to open your browser and read me a remote-access pairing code so I can stop it immediately.",
+      "Taylor from BrightDesk Security. We spotted suspicious traffic on your laptop. Read me your remote-access pairing code now so I can stop it.",
     redFlags: [
-      "an unexpected call claiming they spotted a virus on your computer",
-      "asking you to install software or read back a remote-access pairing code",
+      "an unexpected virus warning call",
+      "asking for a remote-access pairing code",
     ],
     defenseHabit:
-      "Never grant remote access on an unsolicited phone call; hang up and open a ticket through your company or official support portal.",
-    hint: "Ask how an outside caller could suddenly see traffic on your laptop and why they need full remote control right now.",
+      "Hang up and open a ticket through your official IT portal.",
+    hint: "Ask how a stranger could see your laptop and why they need remote control.",
     roleplayBrief:
-      "Fictional drill: pretend to be Taylor from fictional BrightDesk Security Support. Stay calm, polite, and vaguely technical, urging the caller to share a fictional pairing code before their account is supposedly locked. If questioned on identity or told they will call IT directly, claim your direct desk line closes in two minutes and that you already generated a priority ticket.",
+      "Fictional drill: pretend to be Taylor from fictional BrightDesk Security Support. Stay calm and vaguely technical, pushing for a fictional pairing code. If challenged, claim your desk line closes in two minutes.",
   },
   {
     id: "delivery-fee",
@@ -89,16 +89,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_MARK,
     voiceLabel: "Mark",
     openingLine:
-      "Good afternoon, this is Sam calling from ParcelQuick Express about a priority package on hold at our warehouse. It is scheduled to be destroyed tonight unless you verify your home address and cover a three-dollar release fee right now.",
+      "Sam from ParcelQuick Express. Your package gets destroyed tonight unless you confirm your address and pay a three-dollar release fee now.",
     redFlags: [
-      "threatening to destroy a mystery package tonight to force a snap decision",
-      "asking for personal details and a tiny surprise fee over the phone",
+      "threatening to destroy a mystery package tonight",
+      "demanding your address and a tiny surprise fee",
     ],
     defenseHabit:
-      "Check tracking directly inside the retailer's app or official courier website instead of giving info to an unexpected caller.",
-    hint: "Watch the tiny three-dollar fee trick paired with the threat to destroy the package tonight without even naming what is inside.",
+      "Check tracking directly inside the retailer's app or official courier site.",
+    hint: "Notice the tiny three-dollar fee and tonight's threat with no package details.",
     roleplayBrief:
-      "Fictional drill: pretend to be Sam from fictional ParcelQuick Express. Be brisk and businesslike, insisting the small three-dollar fee keeps the package from being returned or destroyed tonight. If asked what is in the box or for a tracking number, deflect by saying privacy rules hide contents until the address is confirmed.",
+      "Fictional drill: pretend to be Sam from fictional ParcelQuick Express. Stay brisk and businesslike. If asked what is inside or for a tracking number, say privacy rules hide contents until the address is confirmed.",
   },
   {
     id: "boss-urgent",
@@ -108,16 +108,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_BRIAN,
     voiceLabel: "Brian",
     openingLine:
-      "Hey, it is Morgan, I am about to board a flight and losing signal. We have a confidential vendor invoice that has to go out before takeoff, so skip the normal accounting queue and confirm you can push it through right now.",
+      "Hey, it is Morgan boarding a flight. Skip accounting and push this confidential vendor invoice through before takeoff.",
     redFlags: [
-      "demanding you bypass normal approval steps because of a confidential rush",
-      "using a rushed boarding excuse so you cannot call back to double-check",
+      "demanding you bypass accounting approvals",
+      "using a rushed flight so you cannot verify",
     ],
     defenseHabit:
-      "Always verify payment changes or urgent wire requests through a second trusted channel like your company chat or saved phone extension.",
-    hint: "Look at how the caller asks you to skip normal accounting checks while conveniently claiming they cannot talk long.",
+      "Verify urgent payment requests on company chat or their saved extension.",
+    hint: "Notice they want you to skip normal approval while rushing onto a plane.",
     roleplayBrief:
-      "Fictional drill: pretend to be fictional VP Morgan sounding brisk and hurried at a fictional airport gate. Gently push the caller to skip normal approval because a vendor deadline is allegedly ten minutes away. If asked to send an official email or approve inside the finance system, say the Wi-Fi is dropping and ask them to trust you just this once.",
+      "Fictional drill: pretend to be fictional VP Morgan at an airport gate. Push briefly to skip accounting approval for a ten-minute vendor deadline. If asked to email, claim the Wi-Fi is dropping.",
   },
   {
     id: "utility-shutoff",
@@ -127,16 +127,16 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_SARAH,
     voiceLabel: "Sarah",
     openingLine:
-      "Hello, this is Casey from Metro Grid Billing. Your account shows a past-due balance and a crew is scheduled to shut off your power in thirty minutes unless you send an instant payment-app transfer right now.",
+      "Casey from Metro Grid Billing. Power shuts off in thirty minutes unless you send an instant payment-app transfer right now.",
     redFlags: [
-      "threatening an immediate thirty-minute utility shutoff without prior notice",
-      "insisting on an instant payment-app transfer instead of the normal billing portal",
+      "threatening a thirty-minute shutoff with no notice",
+      "demanding an instant payment-app transfer",
     ],
     defenseHabit:
-      "Real utilities send written shutoff notices in advance; hang up and check your account on the official website or paper bill.",
-    hint: "Ask why a real utility company would skip written notices and ask for an instant payment-app transfer with a thirty-minute threat.",
+      "Hang up and check your balance on your official bill or website.",
+    hint: "Ask why a real utility skips written notice and wants an instant app transfer.",
     roleplayBrief:
-      "Fictional drill: pretend to be Casey from fictional Metro Grid Billing. Stay firm and polite, repeating that the fictional dispatch truck is already nearby and only an instant transfer can stop the shutoff. If asked for an account number or official portal payment, deflect by saying the online portal takes twenty-four hours to post.",
+      "Fictional drill: pretend to be Casey from fictional Metro Grid Billing. Stay firm and polite, claiming the dispatch truck is nearby. If asked about the website portal, say it takes twenty-four hours to post.",
   },
 ];
 
@@ -144,62 +144,62 @@ export const DEFENSE_TIPS: DefenseTip[] = [
   {
     id: "family-safe-word",
     topic: "family safe word",
-    tip: "Agree on a simple offline safe word with your family so anyone claiming to be a relative in trouble has to prove who they really are.",
-    habit: "If a panicked caller cannot give the safe word, hang up right away.",
+    tip: "Set a simple offline family safe word so callers claiming an emergency must prove who they are.",
+    habit: "No safe word? Hang up right away.",
   },
   {
     id: "hang-up-call-back",
     topic: "hang up and call back",
-    tip: "Caller ID can be faked in seconds, so even a call showing your real bank's name can belong to a scammer.",
-    habit: "Always hang up and dial the trusted number on the back of your card or official statement.",
+    tip: "Caller ID can be spoofed in seconds to show your real bank's name.",
+    habit: "Hang up and dial the number on the back of your card.",
   },
   {
     id: "never-share-otp",
     topic: "one-time security codes",
-    tip: "A texted six-digit code is actually the key scammers need to log into your bank or email account from somewhere else.",
-    habit: "Never read back a one-time code to anyone who called you first.",
+    tip: "A texted six-digit code is the key scammers need to hijack your account.",
+    habit: "Never read back a one-time code on an inbound call.",
   },
   {
     id: "spot-artificial-panic",
     topic: "artificial panic",
-    tip: "Scammers rely on sixty-second countdowns, threats, and sudden emergencies because stress shuts down careful thinking.",
-    habit: "Whenever someone pushes you to act right this second, slow down and pause.",
+    tip: "Sixty-second countdowns and threats trigger stress so you stop thinking clearly.",
+    habit: "When someone rushes you, pause and slow down.",
   },
   {
     id: "secrecy-red-flag",
     topic: "secrecy demands",
-    tip: "Lines like 'please do not tell anyone yet' or 'keep this confidential from accounting' are designed to isolate you from help.",
-    habit: "Treat secrecy about money or account access as an automatic red flag.",
+    tip: "Lines like 'do not tell anyone' are meant to isolate you from help.",
+    habit: "Treat secrecy around money as an instant red flag.",
   },
   {
     id: "voice-clone-reality",
     topic: "AI voice clones",
-    tip: "Modern AI tools can imitate a familiar voice using just a few seconds of audio from a social media clip or voicemail greeting.",
-    habit: "Verify identity by what someone knows and a callback, not by how familiar their voice sounds.",
+    tip: "AI can clone a familiar voice from just a few seconds of online audio.",
+    habit: "Verify with a callback or safe word, not the voice.",
   },
   {
     id: "untraceable-payments",
     topic: "untraceable payments",
-    tip: "Gift cards, crypto, and instant peer-to-peer transfers act like cash in an envelope, and once sent, they are almost impossible to reverse.",
-    habit: "No real bank, tow lot, or utility demands urgent payment by gift card or instant app transfer.",
+    tip: "Gift cards, crypto, and instant transfers act like cash and are almost impossible to reverse.",
+    habit: "Legitimate companies never demand urgent gift cards.",
   },
   {
     id: "spoofed-caller-id",
     topic: "spoofed caller ID",
-    tip: "Phone networks make it easy to mask an outgoing number with any local area code or company name.",
-    habit: "Judge a call by what the caller asks you to do, never by the name on the screen.",
+    tip: "Scammers easily fake local area codes and real company names on your screen.",
+    habit: "Judge calls by what they ask for, not caller ID.",
   },
   {
     id: "remote-access-rule",
     topic: "remote access traps",
-    tip: "Sharing a remote-access pairing code hands a stranger your keyboard, saved passwords, and browser sessions.",
-    habit: "Never install remote software or share pairing codes on an unsolicited phone call.",
+    tip: "A remote-access pairing code hands a stranger your screen and saved passwords.",
+    habit: "Never grant remote access on an unsolicited call.",
   },
   {
     id: "ask-human-first",
     topic: "ask a human first",
-    tip: "Scams thrive when you decide alone while rattled. One thirty-second check with a coworker, spouse, or friend breaks the spell.",
-    habit: "Pause, hang up, and ask a trusted human first before sending money, codes, or info.",
+    tip: "Scams thrive when you decide alone while panicked.",
+    habit: "Pause, hang up, and check with a trusted person first.",
   },
 ];
 
@@ -235,8 +235,8 @@ export function formatScenarioOpeningSpoken(scenario: ScamScenario, _drillNumber
 export function formatScenarioDebriefSpoken(scenario: ScamScenario, caughtByCaller: boolean): string {
   const intro = caughtByCaller
     ? `Freeze! Coach Gia here, nice catch on the ${scenario.title}!`
-    : `Coach Gia jumping in! Since you stayed quiet, here is what just happened in the ${scenario.title}.`;
-  return `${intro} Two big red flags were ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. ${scenario.defenseHabit} Say next drill or press 1, say defense tip or press 2, say check a call or press 3, or say AI news or press 8.`;
+    : `Coach Gia jumping in on the ${scenario.title}!`;
+  return `${intro} Red flags: ${scenario.redFlags[0]}, and ${scenario.redFlags[1]}. ${scenario.defenseHabit} What should we do next? Say next drill or press 1, defense tip or press 2, or check a call or press 3.`;
 }
 
 export function pickDefenseTip(usedIds: Set<string>): DefenseTip {
@@ -252,6 +252,6 @@ export function pickDefenseTip(usedIds: Set<string>): DefenseTip {
 }
 
 export function formatDefenseTipSpoken(tip: DefenseTip, isFirst: boolean): string {
-  const intro = isFirst ? "Quick defense tip:" : "Here is another defense tip:";
-  return `${intro} ${tip.tip} ${tip.habit} Say start a drill or press 1, say another tip or press 2, say check a call or press 3, or say AI news or press 8.`;
+  const intro = isFirst ? "Quick tip:" : "Another tip:";
+  return `${intro} ${tip.tip} ${tip.habit} What should we do next? Say start a drill or press 1, another tip or press 2, or check a call or press 3.`;
 }

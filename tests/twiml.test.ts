@@ -8,14 +8,14 @@ describe("ConversationRelay TwiML", () => {
     const config = loadConfig({
       PUBLIC_BASE_URL: "https://gia.example.com",
     });
-    assert.equal(config.ttsVoice, "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75");
+    assert.equal(config.ttsVoice, "cgSgspJ2msm6clMCkdW9-flash_v2_5-1.0_0.75_0.75");
     assert.equal(config.geminiModel, "gemini-3.5-flash-lite");
 
     const xml = buildVoiceTwiml(config);
     assert.match(xml, /<Pause length="1"\/>.*<Connect /);
     assert.match(xml, /<ConversationRelay /);
     assert.match(xml, /url="wss:\/\/gia\.example\.com\/ws"/);
-    assert.match(xml, /voice="cgSgspJ2msm6clMCkdW9-flash_v2_5-0\.95_0\.75_0\.75"/);
+    assert.match(xml, /voice="cgSgspJ2msm6clMCkdW9-flash_v2_5-1\.0_0\.75_0\.75"/);
     assert.match(xml, /ttsTextNormalization="auto"/);
     assert.match(xml, /backgroundnoisereduction="true"/);
     assert.match(xml, /events="config-updated"/);
@@ -26,7 +26,7 @@ describe("ConversationRelay TwiML", () => {
     assert.equal(xml.includes("ignoreBackchannel"), false);
     assert.match(
       xml,
-      /hints="[^"]*Spot the Scam[^"]*voice clone[^"]*safe word[^"]*check a call[^"]*gift cards[^"]*AI news[^"]*defense tip[^"]*goodbye"/,
+      /hints="[^"]*Spot the Scam[^"]*voice clone[^"]*safe word[^"]*defense tip[^"]*check a call[^"]*gift cards[^"]*goodbye"/,
     );
     assert.match(xml, /action="https:\/\/gia\.example\.com\/voice\/complete"/);
     assert.equal(websocketUrl(config.publicBaseUrl), "wss://gia.example.com/ws");

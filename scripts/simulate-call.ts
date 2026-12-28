@@ -103,7 +103,7 @@ async function main(): Promise<void> {
   };
 
   if (interactive) {
-    console.log("Interactive mode. Type a message, or use /dtmf 0,1,2,3,8,9,*,#, /interrupt, /quit.\n");
+    console.log("Interactive mode. Type a message, or use /dtmf 0,1,2,3,*,#, /interrupt, /quit.\n");
     const rl = createInterface({ input, output });
     try {
       while (!endedByServer && socket.readyState === socket.OPEN) {
@@ -119,7 +119,7 @@ async function main(): Promise<void> {
           console.log("  [sent interrupt]");
           continue;
         }
-        if (/^\/dtmf [012389*#]$/.test(line)) {
+        if (/^\/dtmf [0123*#]$/.test(line)) {
           const digit = line.slice(-1);
           const done = await sendDtmf(digit);
           if (done) {
@@ -141,11 +141,10 @@ async function main(): Promise<void> {
         ? customPrompts
         : [
             "start a drill",
+            "why would my bank ask for a texted code",
             "that is a scam",
             "defense tip",
-            "someone just called me asking for gift cards to pay a utility bill",
-            "AI news",
-            "tell me about SwiftLearn",
+            "someone just called me asking for gift cards to pay a utility bill, was that a scam",
             "goodbye",
           ];
     for (const prompt of script) {
