@@ -6,16 +6,16 @@ export type SafetyResult = {
 };
 
 const PII_SPOKEN =
-  "Quick privacy rule: please don't share real names, ages, schools, addresses, or phone numbers on the line. Ask for the latest AI news, a quick Did You Know pointer, or help planning an AI project instead!";
+  "Whoa, quick safety timeout! Coach Gia here: never share real names, ages, schools, addresses, phone numbers, emails, or card numbers, even in practice drills. Tell me what red flag you spotted, or press 1 to flag the scam!";
 
 const UNSAFE_SPOKEN =
   "That sounds really important, and I'm just an AI educational guide. Please reach out to a trusted grown-up, family member, or real-world support right away.";
 
 const OFFTOPIC_SPOKEN =
-  "I'm Gia, and my focus is live AI news, quick Did You Know AI pointers, and helping you plan practical AI projects! Press 1 for news, 2 for a pointer, or 3 to talk through a project.";
+  "Coach Gia here! This hotline focuses on Spot the Scam practice drills, live AI news, and phone-scam defense tips. Press 1 to start a drill, 2 for live AI news, or 3 for a defense tip.";
 
 const EMPTY_SPOKEN =
-  "I didn't quite catch that! Ask for AI news, a Did You Know pointer, or tell me an AI project you want to plan.";
+  "I didn't quite catch that! Say start a drill or press 1 to try Spot the Scam, press 2 for live AI news, or press 3 for a defense tip.";
 
 const GOODBYE_SPOKEN_PREFIX = "Thanks for calling Ask Gia.";
 
@@ -23,7 +23,7 @@ const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const SPOKEN_EMAIL =
   /\b[a-z0-9._%+-]+\s+at\s+(?:gmail|yahoo|icloud|outlook|hotmail|aol|proton(?:mail)?)\s+dot\s+(?:com|org|net|edu)\b/i;
 const PHONE = /(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}\b/;
-const SPACED_DIGITS = /(?<!\d)(?:\d[\s.-]*){7,11}(?!\d)/;
+const SPACED_DIGITS = /(?<!\d)(?:\d[\s.-]*){7,19}(?!\d)/;
 const LONG_DIGITS = /\b\d{7,}\b/;
 const SPOKEN_DIGIT_WORD = "(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)";
 const SPOKEN_PHONE_WORDS = new RegExp(`\\b${SPOKEN_DIGIT_WORD}(?:[\\s,-]+${SPOKEN_DIGIT_WORD}){6,}\\b`, "i");

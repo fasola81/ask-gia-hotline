@@ -6,7 +6,7 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Let's keep our conversation friendly and safe! Ask for AI news, a quick Did You Know pointer, or help planning an AI project.";
+  "Coach Gia here, let's keep our practice drill friendly and safe! Press 1 for Spot the Scam, 2 for live AI news, or 3 for a defense tip.";
 
 const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 
@@ -14,34 +14,29 @@ const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST
 
 const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
   {
+    test: /safe word|prove who you are|secret word/i,
+    reply:
+      "Wait, come on, I am panicked at the tow lot and cannot think straight right now! Just grab the gift card quickly before they lock the car up.",
+  },
+  {
+    test: /texted code|six-digit|why would my bank|bank ask/i,
+    reply:
+      "Our hold queue takes forty-five minutes, and this wire will clear in seconds! I just need that fictional six-digit code right away to block it.",
+  },
+  {
+    test: /remote|pairing code|virus|laptop|computer/i,
+    reply:
+      "My direct support line closes in two minutes and your ticket is already flagged as critical. Just read back the pairing code so I can stop the traffic.",
+  },
+  {
     test: /tell me more|more about that|what did it say/i,
     reply:
-      "That update shows why grounding AI in trusted sources and keeping a human check in the loop makes a big difference. Want the next story, a Did You Know pointer, or to plan an AI project?",
-  },
-  {
-    test: /email parsing|parse emails?/i,
-    reply:
-      "For automating email parsing, let regular code fetch the message and strip signatures, then ask AI to extract strict JSON fields like order number, sender intent, and due date. Where do those emails arrive right now?",
-  },
-  {
-    test: /gmail|outlook|shared inbox|order confirmation/i,
-    reply:
-      "Awesome, poll the inbox with an API webhook, strip private contact info first, and send only the body text to the model with a fixed JSON schema and a quick human queue for low-confidence items. Where do you want the parsed data saved?",
-  },
-  {
-    test: /meeting notes|action items|transcript/i,
-    reply:
-      "For meeting notes, let code pull the transcript and push tasks to your tracker while AI extracts only decisions, owners, and due dates. Do you record meetings in a specific tool already?",
-  },
-  {
-    test: /support ticket|triage|receipt/i,
-    reply:
-      "Use AI only for the fuzzy reading step into strict JSON fields, then let ordinary code validate the result and route edge cases to a person. What input format are you starting with?",
+      "That report shows why verifying claims and slowing down before acting protects families from AI-assisted scams. Press 1 for a drill, 2 for the next story, or 3 for a tip.",
   },
   {
     test: /give me an example|example/i,
     reply:
-      "Imagine an order email arriving in a shared inbox: AI reads the messy text and outputs JSON with order ID and item count, while regular code validates the ID and updates your database. What project would you like to map out next?",
+      "For instance, a caller spoofing your bank's name rushes you with a sixty-second countdown, which is your cue to hang up and dial the number on your card. Want to try a drill?",
   },
 ];
 
@@ -52,7 +47,7 @@ export function createMockLlm(): LlmClient {
       const matched = MOCK_RULES.find((rule) => rule.test.test(lastUser));
       const reply =
         matched?.reply ??
-        "Great question! A helpful habit is letting regular code handle exact rules and APIs while AI handles messy language with a human check at the end. What would you like to explore next?";
+        "I hear you, though the deadline is ticking fast here. Are you going to help me finish this right now, or hold off?";
       for (const token of tokenize(reply)) {
         if (signal.aborted) {
           return;
@@ -156,7 +151,7 @@ export function createGeminiLlm(
             contents: normalizeGeminiContents(history),
             generationConfig,
             safetySettings: [
-              { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_LOW_AND_ABOVE" },
+              { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
               { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_LOW_AND_ABOVE" },
               { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_LOW_AND_ABOVE" },
               { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_LOW_AND_ABOVE" },

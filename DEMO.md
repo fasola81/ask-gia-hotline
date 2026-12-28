@@ -3,24 +3,24 @@
 Record a live call in the first 10 to 15 seconds. Cut setup screens and dead air.
 
 **0:00–0:15 — Live call starts**  
-Show a phone dialing `+1 908 317 3744`. Gia answers cleanly after a 1s cut-through pause and 700ms settle: she is an AI guide (not a person), gives the privacy reminder, and introduces live AI news, a quick Did You Know pointer, and planning an AI project like automating email parsing (with SwiftLearn.ai available anytime).
+Show a phone dialing `+1 908 317 3744`. Gia answers cleanly: *"I am Gia, an AI safety trainer... test your instincts in safe live Spot the Scam roleplay drills... press 1 to jump right in."*
 
-**0:15–0:55 — Live AI News from swiftlearn.ai/ai-news**  
-Caller presses `1` or asks *"What's the latest AI news?"* Gia reads a real story from the past 14 days of `https://swiftlearn.ai/api/ai-news`, citing the date, tag, and source. Optionally ask for a specific topic (like *"any news about education?"*) or say *"next story"*, then *"tell me more"* for a grounded, source-cited takeaway.
+**0:15–1:00 — Drill 1: Fake Bank Fraud Alert (live sparring + barge-in)**  
+Caller presses `1`. Gia switches into *Jordan from First Horizon Demo Bank Fraud Desk*, pushing a 60-second panic countdown for a fictional 6-digit code. Caller pushes back (*"Why would my bank ask for a texted code?"*) — interrupt Jordan mid-sentence to show real-time barge-in! Caller says *"That's a scam!"* (or presses `1`). Gia snaps instantly into warm **Coach Gia** mode, naming the 2 red flags and the golden defense habit (*hang up and call the number on the back of your card*).
 
-**0:55–1:20 — Quick "Did You Know?" AI Pointer**  
-Caller presses `2` or asks *"Give me a Did You Know pointer."* Gia delivers a concise, plain-language AI insight (for example, why AI predicts patterns instead of looking up facts, or code vs. AI). Ask *"give me an example"* to hear a live Gemini follow-up.
+**1:00–1:40 — Drill 2: AI Voice-Clone Family Emergency**  
+Caller says *"Try the voice clone scam."* Fictional *Cousin Alex* calls from a borrowed phone begging for digital gift cards and secrecy. Caller asks *"What is our family safe word?"* — Alex stumbles and deflects. Caller presses `2` for a quick **Coach Gia hint**, then presses `1` to flag the scam and hear the debrief.
 
-**1:20–2:05 — Plan a Real AI Project (Email Parsing)**  
-Caller presses `3` or says *"How can I automate email parsing with AI?"* Gia separates deterministic code (fetching emails, API calls, validation) from the AI step (extracting strict JSON fields), asks a crisp clarifying question (*"Where do those emails arrive right now?"*), and iterates when the caller answers (*"They come into a shared Gmail inbox"*).
+**1:40–2:05 — Real PII Safety Guard**  
+During a quick drill, caller intentionally says a fake card number (`"my card is 4111 1111 1111 1111"`). Local pre-LLM safety intercepts instantly (*"Whoa, quick safety timeout! Coach Gia here..."*) — zero PII ever reaches Gemini or session history.
 
-**2:05–2:25 — Barge-in, privacy guard & optional SwiftLearn**  
-Interrupt Gia mid-sentence to show live barge-in memory. Say a fake phone number — Gia pauses locally with a warm privacy reminder and never sends PII to the LLM. Optionally press `4` to show SwiftLearn.ai at the end.
+**2:05–2:25 — Live AI News & Defense Tips (bonus depth)**  
+Caller presses `2` (or asks *"AI news"*) to hear a live story from the past 14 days of `swiftlearn.ai/api/ai-news`, or presses `3` for a quick scam-defense tip.
 
 **2:25–2:45 — How Twilio is used**  
-Voiceover or on-screen line: Twilio ConversationRelay handles Deepgram STT with background noise reduction, tuned ElevenLabs `flash_v2_5` TTS, DTMF keypad navigation (`1/2/3/4/0/9`), and real-time barge-in; the Cloud Run WebSocket server streams sentence-buffered Gemini replies grounded in stale-while-revalidate 2-week `swiftlearn.ai/api/ai-news` data.
+Voiceover or on-screen card: Twilio ConversationRelay handles Deepgram STT with background noise reduction, tuned ElevenLabs `flash_v2_5` TTS, context-aware DTMF controls (`1` start/flag, `2` news/hint, `3` tip/skip, `4` SwiftLearn, `9` recap), and real-time barge-in; Cloud Run streams sentence-buffered Gemini replies with dynamic NPC-to-coach mode switching.
 
 **2:45–2:55 — Sign-off**  
-Caller presses `9` or says *"Goodbye."* Gia recaps what was covered (news stories, pointers, and project plan) and closes with: *"Think first, use AI with care, and keep a human in the loop."*
+Caller presses `9` or says *"Goodbye."* Gia recaps drills flagged (e.g., *"2 practice drills, 2 flagged"*), news stories, and tips, closing with: *"Pause, hang up, verify on a number you trust, and ask a human first."*
 
 Keep the published video under 3 minutes. Judges may stop watching after that.

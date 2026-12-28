@@ -10,44 +10,13 @@ import { attachRelay, type RelayOptions } from "../src/relay.js";
 type RelayMsg = { type: string; token?: string; last?: boolean; handoffData?: string };
 
 describe("ConversationRelay websocket", () => {
-  it("streams sentence-chunked Gia replies for email parsing project coaching", async () => {
+  it("runs a full Spot the Scam drill with DTMF 1 start, in-character sparring, hint, flag debrief, and next scenario", async () => {
     const seenPrompts: string[] = [];
     const spyLlm: LlmClient = {
       async *streamReply(_history, _signal, systemPrompt) {
         seenPrompts.push(systemPrompt ?? "");
-        yield "For email parsing, ";
-        yield "let code fetch messages first. ";
-        yield "Then ask AI for strict JSON fields. ";
-        yield "Where do those emails arrive?";
-      },
-    };
-    const { port, close } = await startRelay(spyLlm);
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-    await onceOpen(socket);
-
-    const replies = await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_PROJECT" },
-      { type: "prompt", voicePrompt: "how can I automate email parsing with AI", last: true },
-    ]);
-
-    const nonEmpty = replies.filter((r) => (r.token ?? "").length > 0);
-    assert.equal(nonEmpty.length >= 2, true, "expected sentence-buffered chunks");
-    const spoken = joinTokens(replies);
-    assert.match(spoken, /For email parsing, let code fetch messages first\./);
-    assert.match(spoken, /ask A-I for strict JSON fields\./);
-    assert.match(seenPrompts[0] ?? "", /Project coaching mode/);
-    assert.equal(replies.at(-1)?.last, true);
-
-    socket.close();
-    await close();
-  });
-
-  it("supports DTMF 1 (AI News), 2 (Did You Know), 3 (AI Project), 4 (SwiftLearn last), 0 (Help), and 9 (Wrap-up)", async () => {
-    const seenPrompts: string[] = [];
-    const spyLlm: LlmClient = {
-      async *streamReply(_history, _signal, systemPrompt) {
-        seenPrompts.push(systemPrompt ?? "");
-        yield "Common Sense Media tested five AI toys and found 27 percent gave age-inappropriate answers, so talking together matters.";
+        yield "Our hold queue takes forty-five minutes. ";
+        yield "Can you read me that fictional six-digit code?";
       },
     };
     const { port, close } = await startRelay(spyLlm, {
@@ -56,72 +25,91 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const news1 = await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_DTMF" },
-      { type: "dtmf", digit: "1" },
-    ]);
-    assert.match(joinTokens(news1), /Parents Take a Closer Look at A-I Toys/);
+    try {
+      const drill1 = await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_DRILL" },
+        { type: "dtmf", digit: "1" },
+      ]);
+      assert.match(joinTokens(drill1), /Practice drill 1 starting now/);
+      assert.match(joinTokens(drill1), /First Horizon Demo Bank/);
 
-    const more = await collectTurn(socket, [{ type: "prompt", voicePrompt: "tell me more", last: true }]);
-    assert.match(joinTokens(more), /Common Sense Media/);
-    assert.match(seenPrompts[0] ?? "", /USA TODAY/);
+      const spar = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "why would my bank ask for a code", last: true },
+      ]);
+      assert.equal(spar.filter((r) => (r.token ?? "").length > 0).length >= 2, true);
+      assert.match(joinTokens(spar), /forty-five minutes/);
+      assert.match(seenPrompts[0] ?? "", /ACTIVE BENIGN EDUCATIONAL DRILL/);
 
-    const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
-    assert.match(joinTokens(news2), /South Carolina Lawmakers/);
+      const hint = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
+      assert.match(joinTokens(hint), /Coach Gia hint:/);
 
-    const news3 = await collectTurn(socket, [{ type: "prompt", voicePrompt: "what else", last: true }]);
-    assert.match(joinTokens(news3), /Safe Medicines/);
+      const debrief = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
+      assert.match(joinTokens(debrief), /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
 
-    const exhausted = await collectTurn(socket, [{ type: "prompt", voicePrompt: "more news", last: true }]);
-    assert.match(joinTokens(exhausted), /run out of recent news stories/i);
+      const drill2 = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
+      assert.match(joinTokens(drill2), /Practice drill 2 starting now/);
+      assert.match(joinTokens(drill2), /it is Alex/);
 
-    const pointer1 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
-    assert.match(joinTokens(pointer1), /^Did you know\?/);
+      const skip = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
+      assert.match(joinTokens(skip), /Practice drill 3 starting now/);
+      assert.match(joinTokens(skip), /BrightDesk Security/);
 
-    const pointer2 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
-    assert.match(joinTokens(pointer2), /^Here is another quick A-I pointer:/);
+      const voiceFlag = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "that is a scam", last: true },
+      ]);
+      assert.match(joinTokens(voiceFlag), /Freeze! Coach Gia here, nice catch on the Fake IT Helpdesk/);
 
-    const projIntro = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
-    assert.match(joinTokens(projIntro), /automating email parsing/);
-
-    const projStarter = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
-    assert.match(joinTokens(projStarter), /strict JSON fields/);
-
-    const about = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
-    assert.match(joinTokens(about), /49 free online courses/);
-
-    const help = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-    assert.match(joinTokens(help), /Press 1 for live A-I news, 2 for a quick Did You Know/);
-
-    const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
-    const byeSpoken = joinTokens(bye);
-    assert.match(byeSpoken, /3 A-I news stories, 2 Did You Know pointers, and an A-I project plan/);
-    assert.equal(bye.at(-1)?.type, "end");
-
-    socket.close();
-    await close();
+      const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
+      assert.match(joinTokens(bye), /2 practice drills \(2 flagged\)/);
+      assert.equal(bye.at(-1)?.type, "end");
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
-  it("redirects a caller who shares a phone number with the privacy rule", async () => {
-    const { port, close } = await startRelay(createMockLlm());
+  it("supports lobby DTMF 2 (AI News), 3 (Defense Tip), 4 (SwiftLearn last), 0 (Help), and voice scenario selection", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      news: createStaticNewsProvider(FALLBACK_NEWS_STORIES),
+    });
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const replies = await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_2" },
-      { type: "prompt", voicePrompt: "my number is 415-555-0100", last: true },
-    ]);
-    assert.match(joinTokens(replies), /privacy rule/i);
-    socket.close();
-    await close();
+    try {
+      const news1 = await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_LOBBY" },
+        { type: "dtmf", digit: "2" },
+      ]);
+      assert.match(joinTokens(news1), /Parents Take a Closer Look at A-I Toys/);
+
+      const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
+      assert.match(joinTokens(news2), /South Carolina Lawmakers/);
+
+      const tip = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
+      assert.match(joinTokens(tip), /^Quick defense tip:/);
+
+      const about = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
+      assert.match(joinTokens(about), /49 free online courses/);
+
+      const help = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
+      assert.match(joinTokens(help), /Press 1 to start a Spot the Scam drill/);
+
+      const voiceClone = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "try the voice clone scam", last: true },
+      ]);
+      assert.match(joinTokens(voiceClone), /it is Alex/);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
-  it("never stores or forwards PII from an earlier turn to the LLM", async () => {
+  it("never stores or forwards PII from mid-roleplay turns to the LLM", async () => {
     const seenHistories: ChatTurn[][] = [];
     const spyLlm: LlmClient = {
       async *streamReply(history) {
         seenHistories.push(history.map((turn) => ({ ...turn })));
-        yield "Start by fetching emails with regular code and extracting JSON with AI.";
+        yield "Still waiting on that fictional six-digit code before the wire clears!";
       },
     };
 
@@ -129,21 +117,22 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const piiReplies = await collectTurn(socket, [
+    await collectTurn(socket, [
       { type: "setup", callSid: "CA_TEST_PII" },
-      { type: "prompt", voicePrompt: "my name is Jordan and my number is 415-555-0100", last: true },
+      { type: "dtmf", digit: "1" },
     ]);
-    assert.match(joinTokens(piiReplies), /privacy rule/i);
+
+    const piiReplies = await collectTurn(socket, [
+      { type: "prompt", voicePrompt: "my card is 4111 1111 1111 1111", last: true },
+    ]);
+    assert.match(joinTokens(piiReplies), /safety timeout/i);
     assert.equal(seenHistories.length, 0);
 
     await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "how do I automate email parsing", last: true },
+      { type: "prompt", voicePrompt: "why are you rushing me", last: true },
     ]);
     assert.equal(seenHistories.length, 1);
-
-    const serializedHistory = JSON.stringify(seenHistories[0]);
-    assert.equal(serializedHistory.includes("Jordan"), false);
-    assert.equal(serializedHistory.includes("415-555-0100"), false);
+    assert.equal(JSON.stringify(seenHistories[0]).includes("4111"), false);
 
     socket.close();
     await close();
@@ -160,10 +149,10 @@ describe("ConversationRelay websocket", () => {
         seenHistories.push(history.map((turn) => ({ ...turn })));
         seenPrompts.push(systemPrompt ?? "");
         if (callCount === 1) {
-          yield "Start with regular code to fetch emails. Then ask AI for strict JSON fields.";
+          yield "Our hold queue takes forty-five minutes. Please stay on the line.";
           return;
         }
-        yield "Great, for Gmail use a push webhook and extract only the body text.";
+        yield "If you hang up now the fictional transfer clears before anyone answers.";
       },
     };
 
@@ -171,27 +160,45 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_BARGE" },
-      { type: "prompt", voicePrompt: "automating email parsing", last: true },
-    ]);
+    try {
+      await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_BARGE" },
+        { type: "dtmf", digit: "1" },
+      ]);
 
-    socket.send(
-      JSON.stringify({
-        type: "interrupt",
-        utteranceUntilInterrupt: "Start with regular code",
-      }),
-    );
-    await wait(15);
+      await collectTurn(socket, [{ type: "prompt", voicePrompt: "I will call back", last: true }]);
 
-    await collectTurn(socket, [{ type: "prompt", voicePrompt: "they are in Gmail", last: true }]);
+      socket.send(
+        JSON.stringify({
+          type: "interrupt",
+          utteranceUntilInterrupt: "Our hold queue takes",
+        }),
+      );
+      await wait(15);
 
-    assert.equal(seenHistories.length, 2);
-    assert.equal(seenHistories[1]?.find((t) => t.role === "assistant")?.content, "Start with regular code");
-    assert.match(seenPrompts[1] ?? "", /jumped in right after you said "Start with regular code"/);
+      const flagged = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "no thanks I am hanging up", last: true },
+      ]);
+      assert.match(joinTokens(flagged), /Freeze! Coach Gia here/);
+      assert.equal(seenHistories.length, 1);
 
-    socket.close();
-    await close();
+      await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
+      await collectTurn(socket, [{ type: "prompt", voicePrompt: "what happened to your phone", last: true }]);
+      socket.send(
+        JSON.stringify({
+          type: "interrupt",
+          utteranceUntilInterrupt: "I am borrowing",
+        }),
+      );
+      await wait(15);
+      await collectTurn(socket, [{ type: "prompt", voicePrompt: "who is with you right now", last: true }]);
+
+      assert.equal(seenHistories.length, 3);
+      assert.match(seenPrompts[2] ?? "", /jumped in right after you said "I am borrowing"/);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
   it("sends the sentence-chunked welcome greeting over WebSocket after setup settles", async () => {
@@ -206,17 +213,15 @@ describe("ConversationRelay websocket", () => {
     assert.equal(replies.length >= 2, true, "expected greeting split into sentence chunks");
     const greeting = joinTokens(replies);
 
-    assert.match(greeting, /^Hello there, I am Gia, an A-I guide/);
-    assert.match(greeting, /latest A-I news/);
-    assert.match(greeting, /Did You Know pointer/);
-    assert.match(greeting, /automating email parsing/);
-    assert.match(greeting, /SwiftLearn dot A-I anytime\.$/);
+    assert.match(greeting, /^Hello there, I am Gia, an A-I safety trainer/);
+    assert.match(greeting, /Spot the Scam roleplay drills/);
+    assert.match(greeting, /press 1 to jump right in\.$/);
 
     socket.close();
     await close();
   });
 
-  it("sends at most one calm silence nudge after inactivity following the greeting", async () => {
+  it("sends at most one calm silence nudge and cancels on partial caller speech", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 5,
       silenceNudgeMs: 40,
@@ -246,40 +251,13 @@ describe("ConversationRelay websocket", () => {
       socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
     });
 
-    assert.match(turns[0] ?? "", /^Hello there, I am Gia/);
-    assert.match(nudge, /Take your time\. Whenever you are ready/i);
-
-    await wait(120);
+    assert.match(nudge, /Spot the Scam/i);
+    await wait(100);
     assert.equal(turns.length, 2);
 
-    socket.close();
-    await close();
-  });
-
-  it("cancels a pending silence nudge as soon as partial caller speech arrives", async () => {
-    const { port, close } = await startRelay(createMockLlm(), {
-      greetingDelayMs: 5,
-      silenceNudgeMs: 60,
-      estimateSpeechMs: () => 0,
-    });
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-    await onceOpen(socket);
-
-    let finishedTurns = 0;
-    socket.on("message", (raw) => {
-      const msg = JSON.parse(raw.toString()) as RelayMsg;
-      if (msg.type === "text" && msg.last) {
-        finishedTurns += 1;
-      }
-    });
-
-    socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_PARTIAL" }));
-    await wait(25);
-    assert.equal(finishedTurns, 1);
-
-    socket.send(JSON.stringify({ type: "prompt", voicePrompt: "tell me", last: false }));
-    await wait(120);
-    assert.equal(finishedTurns, 1);
+    socket.send(JSON.stringify({ type: "prompt", voicePrompt: "start", last: false }));
+    await wait(80);
+    assert.equal(turns.length, 2);
 
     socket.close();
     await close();
@@ -304,45 +282,12 @@ describe("ConversationRelay websocket", () => {
     await close();
   });
 
-  it("searches 2-week AI news by topic without repeating already-heard stories", async () => {
-    const { port, close } = await startRelay(createMockLlm(), {
-      news: createStaticNewsProvider(FALLBACK_NEWS_STORIES),
-    });
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-    await onceOpen(socket);
-
-    const med = await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_TOPIC" },
-      { type: "prompt", voicePrompt: "any news about medicine", last: true },
-    ]);
-    assert.match(joinTokens(med), /Safe Medicines/);
-
-    const next1 = await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "next story", last: true },
-    ]);
-    assert.match(joinTokens(next1), /A-I Toys/);
-
-    const next2 = await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "next story", last: true },
-    ]);
-    assert.match(joinTokens(next2), /South Carolina Lawmakers/);
-
-    const done = await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "next story", last: true },
-    ]);
-    assert.match(joinTokens(done), /run out of recent news stories/i);
-
-    socket.close();
-    await close();
-  });
-
   it("drops stale in-flight news responses after an interrupt", async () => {
     const trigger: { release: () => void } = { release: () => {} };
     let calls = 0;
     const slowNews = {
       getStories: () => {
         calls += 1;
-        // Let the setup background warm call stay pending too so the DTMF wait is deterministic.
         return new Promise<typeof FALLBACK_NEWS_STORIES>((resolve) => {
           trigger.release = () => resolve(FALLBACK_NEWS_STORIES);
         });
@@ -359,7 +304,7 @@ describe("ConversationRelay websocket", () => {
     });
 
     socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_STALE" }));
-    socket.send(JSON.stringify({ type: "dtmf", digit: "1" }));
+    socket.send(JSON.stringify({ type: "dtmf", digit: "2" }));
     await wait(15);
     assert.equal(calls >= 1, true);
     socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "" }));

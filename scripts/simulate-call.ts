@@ -137,11 +137,12 @@ async function main(): Promise<void> {
       customPrompts.length > 0
         ? customPrompts
         : [
+            "start a drill",
+            "why would my bank ask for a texted code",
+            "that is a scam",
             "AI news",
-            "did you know",
-            "how can I automate email parsing with AI",
-            "they come into a shared Gmail inbox",
-            "about SwiftLearn",
+            "defense tip",
+            "tell me about SwiftLearn",
             "goodbye",
           ];
     for (const prompt of script) {

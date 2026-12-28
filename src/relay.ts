@@ -2,14 +2,15 @@ import type { WebSocket } from "ws";
 import {
   applyInterrupt,
   createSession,
+  flagActiveScam,
+  getRoleplayHint,
   planTurn,
+  presentDefenseTip,
   presentNewsStory,
-  presentPointer,
   rememberAssistant,
   rememberEducationalTurn,
   rememberUser,
-  startProjectIntro,
-  startProjectStarter,
+  startScamDrill,
   type SessionState,
 } from "./conversation.js";
 import type { LlmClient } from "./llm.js";
@@ -19,6 +20,8 @@ import {
   buildSystemPrompt,
   HELP_SPOKEN,
   MAX_CALL_WRAP_UP_PREFIX,
+  ROLEPLAY_HELP_SPOKEN,
+  ROLEPLAY_SILENCE_NUDGE,
   SILENCE_NUDGE_1,
   signOff,
   WELCOME_GREETING,
@@ -152,7 +155,7 @@ async function handleMessage(
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     const digit = String(message.digit ?? "");
-    console.log(`relay dtmf digit=${/^[0-9#*]$/.test(digit) ? digit : "other"}`);
+    console.log(`relay dtmf digit=${/^[0-9#*]$/.test(digit) ? digit : "other"} mode=${session.mode}`);
     if (digit === "9") {
       abortTurn(callSid);
       speak(socket, signOff(currentSummary(session)), true);
@@ -161,6 +164,20 @@ async function handleMessage(
     }
     if (digit === "1") {
       abortTurn(callSid);
+      const spoken =
+        session.mode === "roleplay" ? flagActiveScam(session) : startScamDrill(session).spoken;
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts);
+      return;
+    }
+    if (digit === "2") {
+      abortTurn(callSid);
+      if (session.mode === "roleplay") {
+        const hint = getRoleplayHint(session);
+        speak(socket, hint, true);
+        scheduleSilenceNudge(socket, session, hint, opts);
+        return;
+      }
       const stories = await opts.news.getStories();
       if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
         return;
@@ -170,17 +187,10 @@ async function handleMessage(
       scheduleSilenceNudge(socket, session, spoken, opts);
       return;
     }
-    if (digit === "2") {
-      abortTurn(callSid);
-      const { spoken } = presentPointer(session);
-      speak(socket, spoken, true);
-      scheduleSilenceNudge(socket, session, spoken, opts);
-      return;
-    }
     if (digit === "3") {
       abortTurn(callSid);
       const spoken =
-        session.mode === "project" ? startProjectStarter(session).spoken : startProjectIntro(session);
+        session.mode === "roleplay" ? startScamDrill(session).spoken : presentDefenseTip(session).spoken;
       speak(socket, spoken, true);
       scheduleSilenceNudge(socket, session, spoken, opts);
       return;
@@ -193,8 +203,9 @@ async function handleMessage(
       return;
     }
     abortTurn(callSid);
-    speak(socket, HELP_SPOKEN, true);
-    scheduleSilenceNudge(socket, session, HELP_SPOKEN, opts);
+    const help = session.mode === "roleplay" ? ROLEPLAY_HELP_SPOKEN : HELP_SPOKEN;
+    speak(socket, help, true);
+    scheduleSilenceNudge(socket, session, help, opts);
     return;
   }
 
@@ -229,6 +240,27 @@ async function handlePrompt(
   const wordCount = voicePrompt.trim().split(/\s+/).filter(Boolean).length;
   console.log(`relay prompt plan=${plan.type} mode=${session.mode} words=${wordCount}`);
 
+  if (plan.type === "start_drill") {
+    const { spoken } = startScamDrill(session, plan.scenarioId);
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
+
+  if (plan.type === "flag_scam") {
+    const spoken = flagActiveScam(session);
+    speak(socket, spoken, true);
+    scheduleSilenceNudge(socket, session, spoken, opts);
+    return;
+  }
+
+  if (plan.type === "hint") {
+    const hint = getRoleplayHint(session);
+    speak(socket, hint, true);
+    scheduleSilenceNudge(socket, session, hint, opts);
+    return;
+  }
+
   if (plan.type === "news") {
     const stories = await opts.news.getStories();
     if (!isCurrentTurn(session.callSid, mySeq) || sessions.get(session.callSid) !== session) {
@@ -240,15 +272,8 @@ async function handlePrompt(
     return;
   }
 
-  if (plan.type === "pointer") {
-    const { spoken } = presentPointer(session);
-    speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
-    return;
-  }
-
-  if (plan.type === "project") {
-    const spoken = plan.starter ? startProjectStarter(session).spoken : startProjectIntro(session);
+  if (plan.type === "tip") {
+    const { spoken } = presentDefenseTip(session);
     speak(socket, spoken, true);
     scheduleSilenceNudge(socket, session, spoken, opts);
     return;
@@ -273,13 +298,6 @@ async function handlePrompt(
     return;
   }
 
-  if (plan.nextMode === "project") {
-    session.mode = "project";
-    session.discussedProject = true;
-    session.activeNewsStory = null;
-    session.activePointer = null;
-  }
-
   rememberUser(session, plan.userText);
   const controller = new AbortController();
   aborters.set(session.callSid, controller);
@@ -289,8 +307,10 @@ async function handlePrompt(
   const chunker = createSpeechChunker();
   const systemPrompt = buildSystemPrompt({
     mode: session.mode,
+    activeScenario: session.activeScenario,
+    roleplayTurns: session.roleplayTurns,
     activeNewsStory: session.activeNewsStory,
-    activePointer: session.activePointer,
+    activeTip: session.activeTip,
     lastInterruptedUtterance: session.lastInterruptedUtterance || undefined,
     recentOpeners: session.recentOpeners,
   });
@@ -319,7 +339,7 @@ async function handlePrompt(
     if (!isAbort(error) && isCurrentTurn(session.callSid, mySeq)) {
       failed = true;
       logSafe("llm stream failed", error);
-      assembled = "Hmm, my thinking cap slipped. Try asking that one more time.";
+      assembled = "Hmm, my wires tangled for a second. Say that one more time, or press 1 to flag the scam.";
       sendText(socket, assembled, false);
     }
   } finally {
@@ -358,7 +378,7 @@ async function handlePrompt(
   if (!trimmed) {
     const fallback = rememberAssistant(
       session,
-      "Hmm, my thinking cap slipped. Try asking that one more time.",
+      "Hmm, my wires tangled for a second. Try asking that one more time.",
     );
     speak(socket, fallback, true);
     session.speaking = false;
@@ -376,9 +396,10 @@ async function handlePrompt(
 
 function currentSummary(session: SessionState) {
   return {
+    drillsCompleted: session.drillsCompleted,
+    scamsFlagged: session.scamsFlagged,
     newsCount: session.newsReadCount,
-    pointerCount: session.pointersSharedCount,
-    discussedProject: session.discussedProject,
+    tipsCount: session.tipsSharedCount,
   };
 }
 
@@ -446,7 +467,8 @@ function scheduleSilenceNudge(
       return;
     }
     session.silenceNudges += 1;
-    speak(socket, SILENCE_NUDGE_1, true);
+    const nudge = session.mode === "roleplay" ? ROLEPLAY_SILENCE_NUDGE : SILENCE_NUDGE_1;
+    speak(socket, nudge, true);
   }, delay);
   silenceTimers.set(session.callSid, timer);
 }

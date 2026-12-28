@@ -4,7 +4,7 @@ import { loadConfig, websocketUrl } from "../src/config.js";
 import { buildVoiceTwiml } from "../src/twiml.js";
 
 describe("ConversationRelay TwiML", () => {
-  it("connects the call with tuned Jessica voice, noise reduction, flash model default, and updated hints", () => {
+  it("connects the call with tuned Jessica voice, noise reduction, flash model default, and Spot the Scam hints", () => {
     const config = loadConfig({
       PUBLIC_BASE_URL: "https://gia.example.com",
     });
@@ -23,7 +23,7 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /interruptSensitivity="low"/);
     assert.match(xml, /echoPromptFiltering="false"/);
     assert.equal(xml.includes("ignoreBackchannel"), false);
-    assert.match(xml, /hints="[^"]*AI news[^"]*did you know[^"]*email parsing[^"]*JSON[^"]*goodbye"/);
+    assert.match(xml, /hints="[^"]*Spot the Scam[^"]*voice clone[^"]*safe word[^"]*AI news[^"]*defense tip[^"]*goodbye"/);
     assert.match(xml, /action="https:\/\/gia\.example\.com\/voice\/complete"/);
     assert.equal(websocketUrl(config.publicBaseUrl), "wss://gia.example.com/ws");
   });

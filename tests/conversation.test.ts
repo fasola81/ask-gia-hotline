@@ -3,22 +3,28 @@ import { describe, it } from "node:test";
 import {
   applyInterrupt,
   createSession,
+  flagActiveScam,
+  getRoleplayHint,
   planTurn,
+  presentDefenseTip,
   presentNewsStory,
-  presentPointer,
   rememberAssistant,
   rememberUser,
-  startProjectIntro,
-  startProjectStarter,
+  startScamDrill,
 } from "../src/conversation.js";
 import { createMockLlm, normalizeGeminiContents } from "../src/llm.js";
 import { FALLBACK_NEWS_STORIES, NEWS_EXHAUSTED_SPOKEN } from "../src/news.js";
 import { buildSystemPrompt, signOff } from "../src/prompt.js";
 
 describe("planTurn", () => {
-  it("routes AI news, Did You Know pointers, project planning, and SwiftLearn last", () => {
+  it("routes Spot the Scam drills, topic selection, AI news, defense tips, and SwiftLearn last", () => {
     const session = createSession("CA1");
 
+    assert.deepEqual(planTurn(session, "start a drill"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "try the voice clone scam"), {
+      type: "start_drill",
+      scenarioId: "cloned-voice-family",
+    });
     assert.deepEqual(planTurn(session, "AI news"), { type: "news", next: false });
     assert.deepEqual(planTurn(session, "next story"), { type: "news", next: true });
     assert.deepEqual(planTurn(session, "any news about schools"), {
@@ -26,30 +32,12 @@ describe("planTurn", () => {
       next: false,
       topic: "schools",
     });
-    assert.deepEqual(planTurn(session, "safety news"), {
-      type: "news",
-      next: false,
-      topic: "safety",
-    });
-
-    assert.deepEqual(planTurn(session, "did you know"), { type: "pointer" });
-    assert.deepEqual(planTurn(session, "give me a quick pointer about AI"), { type: "pointer" });
-    assert.deepEqual(planTurn(session, "what is AI"), { type: "pointer" });
-
-    assert.deepEqual(planTurn(session, "I want to plan a project"), { type: "project", starter: false });
-    assert.deepEqual(planTurn(session, "give me a project example"), { type: "project", starter: true });
-
-    const pitch = planTurn(session, "how can I automate email parsing with AI");
-    assert.deepEqual(pitch, {
-      type: "llm",
-      userText: "how can I automate email parsing with AI",
-      nextMode: "project",
-    });
+    assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
 
     const humanFirst = planTurn(session, "what is the ask a human first rule");
     assert.equal(humanFirst.type, "speak");
     if (humanFirst.type === "speak") {
-      assert.match(humanFirst.text, /calculator/);
+      assert.match(humanFirst.text, /verify offline first/);
       assert.equal(humanFirst.storeInHistory, true);
     }
 
@@ -61,112 +49,123 @@ describe("planTurn", () => {
     }
   });
 
-  it("prioritizes PII over every topic request and never stores it", () => {
+  it("handles in-roleplay callouts, hints, pushback, and clean exits", () => {
     const session = createSession("CA1");
-    const pii = planTurn(session, "plan a project, my name is Sam");
+    startScamDrill(session, "bank-otp");
+    assert.equal(session.mode, "roleplay");
+
+    assert.deepEqual(planTurn(session, "why would my bank ask for a texted code"), {
+      type: "llm",
+      userText: "why would my bank ask for a texted code",
+    });
+    assert.deepEqual(planTurn(session, "give me a hint"), { type: "hint" });
+    assert.deepEqual(planTurn(session, "that's a scam"), { type: "flag_scam" });
+    assert.deepEqual(planTurn(session, "next scenario"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "AI news"), { type: "news", next: false });
+    assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
+  });
+
+  it("prioritizes PII over roleplay and every topic request without storing it", () => {
+    const session = createSession("CA1");
+    startScamDrill(session, "bank-otp");
+    const pii = planTurn(session, "my card is 4111 1111 1111 1111");
     assert.equal(pii.type, "speak");
     if (pii.type === "speak") {
       assert.equal(pii.storeInHistory, false);
-      assert.match(pii.text, /privacy rule/i);
+      assert.match(pii.text, /safety timeout/i);
     }
   });
 
-  it("ends the call on goodbye with a concise recap of topics covered", () => {
+  it("ends the call on goodbye with a concise recap of drills, news, and tips", () => {
     const session = createSession("CA1");
-    session.newsReadCount = 2;
-    session.pointersSharedCount = 1;
-    session.discussedProject = true;
+    session.drillsCompleted = 2;
+    session.scamsFlagged = 2;
+    session.newsReadCount = 1;
+    session.tipsSharedCount = 1;
     const plan = planTurn(session, "bye");
     assert.equal(plan.type, "speak");
     if (plan.type === "speak") {
       assert.equal(plan.endCall, true);
       assert.equal(plan.storeInHistory, false);
-      assert.match(plan.text, /2 AI news stories, 1 Did You Know pointer, and an AI project plan/);
-      assert.equal(/badge|detective|rank/i.test(plan.text), false);
+      assert.match(plan.text, /2 practice drills \(2 flagged\), 1 AI news story, and 1 defense tip/);
     }
   });
 });
 
-describe("session memory, news, pointers, and project coaching", () => {
-  it("presents news stories in order, supports natural next phrases, and stops after the 2-week list", () => {
+describe("roleplay, debrief, news, and defense tips", () => {
+  it("runs a drill, gives hints, flags the scam into Coach Gia debrief, and transitions cleanly on timeout", () => {
+    const session = createSession("CA1");
+    const { scenario, spoken } = startScamDrill(session, "bank-otp");
+    assert.equal(session.mode, "roleplay");
+    assert.equal(scenario.id, "bank-otp");
+    assert.match(spoken, /Practice drill 1/);
+
+    const roleplayPrompt = buildSystemPrompt({
+      mode: session.mode,
+      activeScenario: session.activeScenario,
+      roleplayTurns: 0,
+    });
+    assert.match(roleplayPrompt, /ACTIVE BENIGN EDUCATIONAL DRILL/);
+    assert.match(roleplayPrompt, /First Horizon Demo Bank/);
+
+    assert.match(getRoleplayHint(session), /Coach Gia hint:/);
+
+    const debrief = flagActiveScam(session);
+    assert.equal(session.mode, "debrief");
+    assert.equal(session.drillsCompleted, 1);
+    assert.equal(session.scamsFlagged, 1);
+    assert.match(debrief, /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
+
+    assert.equal(planTurn(session, "tell me more").type, "llm");
+    assert.deepEqual(planTurn(session, "yes"), { type: "start_drill" });
+
+    // Start a second drill and verify turn 3+ triggers auto-debrief transition.
+    startScamDrill(session, "cloned-voice-family");
+    session.roleplayTurns = 3;
+    const finalTurnPrompt = buildSystemPrompt({
+      mode: session.mode,
+      activeScenario: session.activeScenario,
+      roleplayTurns: session.roleplayTurns,
+    });
+    assert.match(finalTurnPrompt, /FINAL TURN OF THIS PRACTICE DRILL/);
+
+    rememberAssistant(session, "Time! Coach Gia stepping in to break down the AI Voice-Clone Family Emergency.");
+    assert.equal(session.mode, "debrief");
+    assert.equal(session.drillsCompleted, 2);
+    assert.equal(session.scamsFlagged, 1);
+  });
+
+  it("presents news stories in order and stops cleanly after the 2-week list", () => {
     const session = createSession("CA1");
     const spoken = presentNewsStory(session, FALLBACK_NEWS_STORIES, false);
     assert.equal(session.mode, "news");
     assert.equal(session.newsReadCount, 1);
-    assert.equal(session.activeNewsStory?.sourceName, "USA TODAY");
     assert.match(spoken, /Parents Take a Closer Look at AI Toys/);
 
     assert.equal(planTurn(session, "tell me more").type, "llm");
     assert.deepEqual(planTurn(session, "hear the next one"), { type: "news", next: true });
-    assert.deepEqual(planTurn(session, "more news"), { type: "news", next: true });
-    assert.deepEqual(planTurn(session, "what else"), { type: "news", next: true });
-
-    const sysPrompt = buildSystemPrompt({
-      mode: session.mode,
-      activeNewsStory: session.activeNewsStory,
-    });
-    assert.match(sysPrompt, /USA TODAY/);
-
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /South Carolina Lawmakers/);
     assert.match(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), /Safe Medicines/);
     assert.equal(presentNewsStory(session, FALLBACK_NEWS_STORIES, true), NEWS_EXHAUSTED_SPOKEN);
     assert.equal(session.mode, "explore");
-    assert.equal(session.activeNewsStory, null);
-
-    const fresh = createSession("CA2");
-    assert.match(
-      presentNewsStory(fresh, FALLBACK_NEWS_STORIES, { advance: false, topic: "dinosaurs" }),
-      /did not find a SwiftLearn news story about dinosaurs/i,
-    );
-    assert.equal(fresh.mode, "explore");
   });
 
-  it("handles Did You Know pointers, follow-ups, and next pointer requests", () => {
+  it("shares non-repeating defense tips and supports follow-ups", () => {
     const session = createSession("CA1");
-    const first = presentPointer(session);
-    assert.equal(session.mode, "pointer");
-    assert.equal(session.pointersSharedCount, 1);
-    assert.equal(session.activePointer?.id, first.picked.id);
-    assert.match(first.spoken, /^Did you know\?/);
+    const first = presentDefenseTip(session);
+    assert.equal(session.mode, "tip");
+    assert.equal(session.tipsSharedCount, 1);
+    assert.match(first.spoken, /^Quick defense tip:/);
 
     assert.equal(planTurn(session, "give me an example").type, "llm");
-    assert.equal(planTurn(session, "tell me more").type, "llm");
-    assert.deepEqual(planTurn(session, "another one"), { type: "pointer" });
-    assert.deepEqual(planTurn(session, "next"), { type: "pointer" });
+    assert.deepEqual(planTurn(session, "another one"), { type: "tip" });
 
-    const sysPrompt = buildSystemPrompt({
-      mode: session.mode,
-      activePointer: session.activePointer,
-    });
-    assert.match(sysPrompt, /Active "Did You Know\?" AI Pointer/);
-    assert.match(sysPrompt, new RegExp(first.picked.topic));
-
-    const second = presentPointer(session);
+    const second = presentDefenseTip(session);
     assert.notEqual(second.picked.id, first.picked.id);
-    assert.equal(session.pointersSharedCount, 2);
-    assert.match(second.spoken, /^Here is another quick AI pointer:/);
+    assert.match(second.spoken, /^Here is another defense tip:/);
   });
 
-  it("supports project intro, starter email-parsing example, and project coaching prompt", () => {
-    const session = createSession("CA1");
-    const intro = startProjectIntro(session);
-    assert.equal(session.mode, "project");
-    assert.equal(session.discussedProject, true);
-    assert.match(intro, /automating email parsing/);
-
-    // Short affirmative right after intro deals the starter example.
-    assert.deepEqual(planTurn(session, "yes"), { type: "project", starter: true });
-
-    const starter = startProjectStarter(session);
-    assert.equal(starter.picked.id, "email-parsing");
-    assert.match(starter.spoken, /strict JSON fields/);
-
-    const sysPrompt = buildSystemPrompt({ mode: "project" });
-    assert.match(sysPrompt, /deterministic code/);
-    assert.match(sysPrompt, /human-in-the-loop/);
-  });
-
-  it("normalizes Gemini contents by dropping leading assistant turns and merging consecutive roles", () => {
+  it("normalizes Gemini contents and tracks barge-in interruptions", () => {
     const normalized = normalizeGeminiContents([
       { role: "assistant", content: "orphan greeting" },
       { role: "user", content: "first" },
@@ -180,60 +179,45 @@ describe("session memory, news, pointers, and project coaching", () => {
       { role: "model", parts: [{ text: "part one part two" }] },
       { role: "user", parts: [{ text: "third" }] },
     ]);
-  });
 
-  it("truncates an interrupted reply and remembers opener freshness", () => {
     const session = createSession("CA1");
-    session.mode = "project";
-    rememberUser(session, "automating email parsing");
-    applyInterrupt(session, "For automating email parsing");
-    assert.equal(session.history.length, 2);
-    assert.equal(session.history.at(-1)?.content, "For automating email parsing");
-    assert.equal(session.lastInterruptedUtterance, "For automating email parsing");
-
-    rememberAssistant(session, "Great point, start with a fixed JSON schema.");
-    rememberAssistant(session, "Smart move, strip private fields first.");
-    assert.deepEqual(session.recentOpeners, ["Great point", "Smart move"]);
-
-    const prompt = buildSystemPrompt({
-      mode: "project",
-      recentOpeners: session.recentOpeners,
-    });
-    assert.match(prompt, /avoid starting with "Great point" or "Smart move"/);
+    startScamDrill(session, "bank-otp");
+    rememberUser(session, "why the rush");
+    applyInterrupt(session, "Our hold queue takes");
+    assert.equal(session.lastInterruptedUtterance, "Our hold queue takes");
   });
 
-  it("formats signOff cleanly across combinations", () => {
-    assert.match(signOff(), /Thanks for calling Ask Gia!/);
+  it("formats signOff cleanly", () => {
+    assert.match(signOff(), /Ask Gia: Spot the Scam!/);
     assert.match(
-      signOff({ newsCount: 1, pointerCount: 0, discussedProject: false }),
-      /Today we covered 1 AI news story\./,
-    );
-    assert.match(
-      signOff({ newsCount: 0, pointerCount: 2, discussedProject: true }),
-      /Today we covered 2 Did You Know pointers and an AI project plan\./,
+      signOff({ drillsCompleted: 1, scamsFlagged: 1, newsCount: 0, tipsCount: 0 }),
+      /1 practice drill \(1 flagged\)/,
     );
   });
 });
 
 describe("mock Gia", () => {
-  it("answers email parsing prompts practically with zero round tags", async () => {
+  it("stays in character with pushback on bank code and safe word challenges", async () => {
     const llm = createMockLlm();
-    const history = [{ role: "user" as const, content: "how can I automate email parsing with AI" }];
     let text = "";
-    for await (const chunk of llm.streamReply(history, new AbortController().signal)) {
+    for await (const chunk of llm.streamReply(
+      [{ role: "user", content: "why would my bank ask for a texted code" }],
+      new AbortController().signal,
+    )) {
       text += chunk;
     }
-    assert.match(text, /JSON fields/i);
-    assert.equal(text.includes("[ROUND"), false);
+    assert.match(text, /forty-five minutes|six-digit/i);
   });
 
   it("stops streaming when the caller interrupts", async () => {
     const llm = createMockLlm();
     const controller = new AbortController();
-    const history = [{ role: "user" as const, content: "how can I automate email parsing" }];
     let chunks = 0;
     try {
-      for await (const chunk of llm.streamReply(history, controller.signal)) {
+      for await (const chunk of llm.streamReply(
+        [{ role: "user", content: "what is our family safe word" }],
+        controller.signal,
+      )) {
         chunks += 1;
         if (chunks === 2) {
           controller.abort();

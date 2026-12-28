@@ -1,11 +1,14 @@
 import {
-  formatPointerSpoken,
-  formatProjectStarterSpoken,
-  pickAiPointer,
-  pickProjectStarter,
-  type AiPointer,
-  type ProjectStarter,
-} from "./pointers.js";
+  findScenarioByTopic,
+  formatDefenseTipSpoken,
+  formatScenarioDebriefSpoken,
+  formatScenarioOpeningSpoken,
+  pickDefenseTip,
+  pickScamScenario,
+  SCAM_SCENARIOS,
+  type DefenseTip,
+  type ScamScenario,
+} from "./scams.js";
 import {
   findMatchingNewsStory,
   formatNewsStorySpoken,
@@ -18,7 +21,7 @@ import {
   ABOUT_SWIFTLEARN_SPOKEN,
   ASK_HUMAN_FIRST_SPOKEN,
   HELP_SPOKEN,
-  PROJECT_INTRO_SPOKEN,
+  ROLEPLAY_HELP_SPOKEN,
   signOff,
   THINKING_PAUSE_SPOKEN,
   WELCOME_GREETING,
@@ -34,15 +37,19 @@ export type SessionState = {
   callSid: string;
   mode: CallMode;
   history: ChatTurn[];
+  usedScenarioIds: Set<string>;
+  activeScenario: ScamScenario | null;
+  drillCount: number;
+  drillsCompleted: number;
+  scamsFlagged: number;
+  roleplayTurns: number;
   newsIndex: number;
   seenNewsKeys: Set<string>;
   activeNewsStory: NewsStory | null;
   newsReadCount: number;
-  usedPointerIds: Set<string>;
-  activePointer: AiPointer | null;
-  pointersSharedCount: number;
-  usedStarterIds: Set<string>;
-  discussedProject: boolean;
+  usedTipIds: Set<string>;
+  activeTip: DefenseTip | null;
+  tipsSharedCount: number;
   lastInterruptedUtterance: string;
   recentOpeners: string[];
   silenceNudges: number;
@@ -58,15 +65,33 @@ export type TurnPlan =
       storeInHistory: boolean;
       nextMode?: CallMode;
     }
+  | { type: "start_drill"; scenarioId?: string }
+  | { type: "flag_scam" }
+  | { type: "hint" }
   | { type: "news"; next: boolean; topic?: string }
-  | { type: "pointer" }
-  | { type: "project"; starter: boolean }
-  | { type: "llm"; userText: string; nextMode?: CallMode };
+  | { type: "tip" }
+  | { type: "llm"; userText: string };
 
 const REPEAT_REQUEST =
   /\b(?:repeat that|say that again|what did you say|come again|pardon|repeat please|say it again)\b/i;
 const HELP_REQUEST =
-  /\b(?:what can i ask|what can we talk about|what are the options|what are the buttons|keypad guide|how does this work|menu)\b|^\s*help(?:\s+me)?\s*[?.!]*$/i;
+  /\b(?:what can i ask|what can we talk about|what are the options|what are the buttons|keypad guide|how does this work|menu|rules)\b|^\s*help(?:\s+me)?\s*[?.!]*$/i;
+const THINKING_PAUSE =
+  /^\s*(?:um+|uh+|hmm+|er+|hold on|wait(?: a sec(?:ond)?| a minute)?|one sec(?:ond)?|give me a sec(?:ond)?|just a sec(?:ond)?|let me think|still thinking|thinking)\s*[.?!,]*$/i;
+
+const FLAG_SCAM_REQUEST =
+  /\b(?:that'?s a scam|this is a scam|you'?re a scam(?:mer)?|scam(?:mer)?|flag (?:it|the scam|this)|red flag|caught you|fake (?:bank|call|caller|support|boss|utility|delivery|parcel)|phishing|vishing|voice clone|deepfake|i(?:'m| am) hanging up|hang up and call|call the (?:bank|official number|number on the back)|not giving you (?:the |my )?(?:code|money|gift card|access|address|number)|nice try)\b|^\s*(?:flag|scam|freeze|bust(?:ed)?)\s*[.?!]*$/i;
+const HINT_REQUEST =
+  /\b(?:give me a hint|need a hint|want a hint|coach gia|what'?s the red flag|i'?m not sure|help me)\b|^\s*(?:a\s+)?hint\s*[?.!]*$/i;
+const NEXT_DRILL_REQUEST =
+  /\b(?:next (?:scenario|drill|scam)|different (?:scenario|drill|scam)|another (?:scenario|drill|scam)|skip(?: this(?: one)?)?|new scenario)\b/i;
+const START_DRILL_REQUEST =
+  /\b(?:start(?: a)? drill|spot the scam|try a drill|practice drill|run a drill|do a drill|play(?: a)? (?:drill|game|scam)?|test me|roleplay|role play|surprise me|give me a scam)\b/i;
+const DEBRIEF_NEXT_REQUEST =
+  /^\s*(?:yes|yeah|yep|sure|okay|ok|next|next one|another|another one|ready|let'?s go|go ahead|bring it on)(?:\s+please)?\s*[.?!]*$/i;
+const SCENARIO_TOPIC_VERB =
+  /\b(?:try|start|do|run|play|practice|roleplay|simulate|give me)\b.*\b(?:scam|drill|scenario|clone|bank|grandparent|cousin|tech|support|helpdesk|delivery|parcel|package|boss|invoice|utility|power)\b/i;
+
 const NEWS_REQUEST =
   /\b(?:ai news|latest news|today'?s news|headlines|in the news|read the news|news update|news feed|tell me the news)\b|^\s*news\s*[?.!]*$/i;
 const NEXT_STORY_REQUEST =
@@ -78,37 +103,32 @@ const NEWS_TOPIC_REQUEST =
 const NEWS_CATEGORY_REQUEST = /\b(safety|education|innovation)\s+news\b/i;
 const FOLLOWUP_REQUEST =
   /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|give me an example|what did (?:it|the study|the article|they) say|read more|full story)\b/i;
-const POINTER_REQUEST =
-  /\b(?:did you know|ai pointer|quick pointer|pointer about ai|ai fact|fun fact|what is ai|how does ai work|teach me about ai|another pointer|next pointer|more pointers)\b|^\s*(?:pointer|fact)\s*[?.!]*$/i;
-const PROJECT_STARTER_REQUEST =
-  /\b(?:give me a project example|project example|example project|project idea|surprise me|walk through an example|pick a project)\b/i;
-const PROJECT_INTRO_SHORT_AFFIRMATIVE =
-  /^\s*(?:example|an example|give me an example|show me|yes|yeah|sure|okay|ok|go ahead|pick one)(?:\s+please)?\s*[.?!]*$/i;
-const PROJECT_GENERAL_REQUEST =
-  /\b(?:plan a project|build a project|start a project|discuss a project|talk about a project|work on a project|project planning|ai project|achieve a project)\b|^\s*project\s*[?.!]*$/i;
-const PROJECT_SPECIFIC_PITCH =
-  /\b(?:automate|automating|automation|email parsing|parse emails?|invoice|invoices|workflow|pipeline|extract(?:ing)? (?:data|fields|receipts?)|triage|triaging|summariz(?:e|ing) meetings?|how (?:can|do|would) i (?:build|use ai|achieve|automate)|achieve .+ with ai)\b/i;
+
+const TIP_REQUEST =
+  /\b(?:defense tip|scam tip|safety tip|quick tip|another tip|next tip|more tips|how (?:to|do i) spot|how to protect)\b|^\s*(?:tip|tips)\s*[?.!]*$/i;
 const ABOUT_SWIFTLEARN_REQUEST =
   /\b(?:about swift ?learn|what is swift ?learn|tell me about swift ?learn|who is swift ?learn|swift ?learn dot a ?i|free courses|online courses|live classes|your classes)\b/i;
 const ASK_HUMAN_FIRST_REQUEST =
   /\b(?:ask (?:a )?human first|human first rule|responsible ai|core principles)\b/i;
-const THINKING_PAUSE =
-  /^\s*(?:um+|uh+|hmm+|er+|hold on|wait(?: a sec(?:ond)?| a minute)?|one sec(?:ond)?|give me a sec(?:ond)?|just a sec(?:ond)?|let me think|still thinking|thinking)\s*[.?!,]*$/i;
 
 export function createSession(callSid: string): SessionState {
   return {
     callSid,
     mode: "explore",
     history: [],
+    usedScenarioIds: new Set<string>(),
+    activeScenario: null,
+    drillCount: 0,
+    drillsCompleted: 0,
+    scamsFlagged: 0,
+    roleplayTurns: 0,
     newsIndex: 0,
     seenNewsKeys: new Set<string>(),
     activeNewsStory: null,
     newsReadCount: 0,
-    usedPointerIds: new Set<string>(),
-    activePointer: null,
-    pointersSharedCount: 0,
-    usedStarterIds: new Set<string>(),
-    discussedProject: false,
+    usedTipIds: new Set<string>(),
+    activeTip: null,
+    tipsSharedCount: 0,
     lastInterruptedUtterance: "",
     recentOpeners: [],
     silenceNudges: 0,
@@ -123,9 +143,10 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return {
       type: "speak",
       text: signOff({
+        drillsCompleted: session.drillsCompleted,
+        scamsFlagged: session.scamsFlagged,
         newsCount: session.newsReadCount,
-        pointerCount: session.pointersSharedCount,
-        discussedProject: session.discussedProject,
+        tipsCount: session.tipsSharedCount,
       }),
       endCall: true,
       storeInHistory: false,
@@ -156,7 +177,7 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
   if (HELP_REQUEST.test(normalized)) {
     return {
       type: "speak",
-      text: HELP_SPOKEN,
+      text: session.mode === "roleplay" ? ROLEPLAY_HELP_SPOKEN : HELP_SPOKEN,
       endCall: false,
       storeInHistory: false,
     };
@@ -171,18 +192,44 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     };
   }
 
-  // Follow-ups on the currently active news story or Did You Know pointer.
-  if (session.mode === "news" && session.activeNewsStory && FOLLOWUP_REQUEST.test(normalized)) {
+  // Active Spot the Scam roleplay sparring.
+  if (session.mode === "roleplay" && session.activeScenario) {
+    if (FLAG_SCAM_REQUEST.test(normalized)) {
+      return { type: "flag_scam" };
+    }
+    if (HINT_REQUEST.test(normalized)) {
+      return { type: "hint" };
+    }
+    if (NEXT_DRILL_REQUEST.test(normalized)) {
+      return { type: "start_drill" };
+    }
+    if (NEWS_REQUEST.test(normalized)) {
+      return { type: "news", next: false };
+    }
+    if (TIP_REQUEST.test(normalized)) {
+      return { type: "tip" };
+    }
+    if (wordCount <= 9 && ABOUT_SWIFTLEARN_REQUEST.test(normalized)) {
+      return {
+        type: "speak",
+        text: ABOUT_SWIFTLEARN_SPOKEN,
+        endCall: false,
+        storeInHistory: true,
+        nextMode: "explore",
+      };
+    }
     return { type: "llm", userText: normalized };
   }
 
+  // Follow-ups on the active news story, defense tip, or debrief.
   if (
-    session.mode === "pointer" &&
-    session.activePointer &&
-    FOLLOWUP_REQUEST.test(normalized) &&
-    !PROJECT_STARTER_REQUEST.test(normalized)
+    (session.mode === "news" && session.activeNewsStory) ||
+    (session.mode === "tip" && session.activeTip) ||
+    (session.mode === "debrief" && session.activeScenario)
   ) {
-    return { type: "llm", userText: normalized };
+    if (FOLLOWUP_REQUEST.test(normalized)) {
+      return { type: "llm", userText: normalized };
+    }
   }
 
   // Live AI news intents (topic search, next story, general news).
@@ -211,34 +258,30 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return { type: "news", next: false };
   }
 
-  // Quick "Did You Know?" AI pointers.
-  if (POINTER_REQUEST.test(normalized)) {
-    return { type: "pointer" };
+  // Quick defense tips.
+  if (TIP_REQUEST.test(normalized)) {
+    return { type: "tip" };
   }
 
-  if (session.mode === "pointer" && MODE_NEXT_REQUEST.test(normalized)) {
-    return { type: "pointer" };
+  if (session.mode === "tip" && MODE_NEXT_REQUEST.test(normalized)) {
+    return { type: "tip" };
   }
 
-  // AI project planning & coaching.
-  if (PROJECT_STARTER_REQUEST.test(normalized)) {
-    return { type: "project", starter: true };
+  // Explicit scam scenario selection by topic (e.g., "try the voice clone scam").
+  if (SCENARIO_TOPIC_VERB.test(normalized)) {
+    const matched = findScenarioByTopic(normalized);
+    if (matched) {
+      return { type: "start_drill", scenarioId: matched.id };
+    }
   }
 
-  if (
-    session.mode === "project" &&
-    session.lastAssistantFull === PROJECT_INTRO_SPOKEN &&
-    PROJECT_INTRO_SHORT_AFFIRMATIVE.test(normalized)
-  ) {
-    return { type: "project", starter: true };
+  // Start or advance a Spot the Scam drill.
+  if (NEXT_DRILL_REQUEST.test(normalized) || START_DRILL_REQUEST.test(normalized)) {
+    return { type: "start_drill" };
   }
 
-  if (wordCount <= 8 && PROJECT_GENERAL_REQUEST.test(normalized) && !PROJECT_SPECIFIC_PITCH.test(normalized)) {
-    return { type: "project", starter: false };
-  }
-
-  if (PROJECT_SPECIFIC_PITCH.test(normalized)) {
-    return { type: "llm", userText: normalized, nextMode: "project" };
+  if (session.mode === "debrief" && DEBRIEF_NEXT_REQUEST.test(normalized)) {
+    return { type: "start_drill" };
   }
 
   // Ask a Human First rule (explicit request).
@@ -266,47 +309,79 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
   return { type: "llm", userText: normalized };
 }
 
-export function presentPointer(session: SessionState): { picked: AiPointer; spoken: string } {
-  const isFirst = session.pointersSharedCount === 0;
-  const picked = pickAiPointer(session.usedPointerIds);
-  session.mode = "pointer";
-  session.activePointer = picked;
+export function startScamDrill(
+  session: SessionState,
+  scenarioId?: string,
+): { scenario: ScamScenario; spoken: string } {
+  let scenario: ScamScenario;
+  if (scenarioId) {
+    const explicit = SCAM_SCENARIOS.find((item) => item.id === scenarioId);
+    if (explicit) {
+      scenario = explicit;
+      session.usedScenarioIds.add(explicit.id);
+    } else {
+      scenario = pickScamScenario(session.usedScenarioIds);
+    }
+  } else {
+    scenario = pickScamScenario(session.usedScenarioIds);
+  }
+
+  session.mode = "roleplay";
+  session.activeScenario = scenario;
+  session.drillCount += 1;
+  session.roleplayTurns = 0;
   session.activeNewsStory = null;
-  session.pointersSharedCount += 1;
+  session.activeTip = null;
   session.lastInterruptedUtterance = "";
 
-  const spoken = formatPointerSpoken(picked, isFirst);
-  session.history.push({ role: "user", content: "Share a quick Did You Know AI pointer." });
+  const spoken = formatScenarioOpeningSpoken(scenario, session.drillCount);
+  session.history.push({ role: "user", content: `Start Spot the Scam practice drill: ${scenario.title}.` });
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
   trimHistory(session);
-  return { picked, spoken };
+  return { scenario, spoken };
 }
 
-export function startProjectIntro(session: SessionState): string {
-  session.mode = "project";
-  session.discussedProject = true;
-  session.activeNewsStory = null;
-  session.activePointer = null;
+export function flagActiveScam(session: SessionState): string {
+  const scenario = session.activeScenario;
+  if (!scenario) {
+    return "No drill is running yet! Press 1 or say start a drill to jump into Spot the Scam.";
+  }
+  session.mode = "debrief";
+  session.drillsCompleted += 1;
+  session.scamsFlagged += 1;
+  session.roleplayTurns = 0;
   session.lastInterruptedUtterance = "";
 
-  session.history.push({ role: "user", content: "I want to plan an AI project." });
-  session.history.push({ role: "assistant", content: PROJECT_INTRO_SPOKEN });
-  session.lastAssistantFull = PROJECT_INTRO_SPOKEN;
+  const spoken = formatScenarioDebriefSpoken(scenario, true);
+  session.history.push({ role: "user", content: "That is a scam! Flag it." });
+  session.history.push({ role: "assistant", content: spoken });
+  session.lastAssistantFull = spoken;
   trimHistory(session);
-  return PROJECT_INTRO_SPOKEN;
+  return spoken;
 }
 
-export function startProjectStarter(session: SessionState): { picked: ProjectStarter; spoken: string } {
-  const picked = pickProjectStarter(session.usedStarterIds);
-  session.mode = "project";
-  session.discussedProject = true;
+export function getRoleplayHint(session: SessionState): string {
+  const scenario = session.activeScenario;
+  if (!scenario) {
+    return "Press 1 to start a Spot the Scam drill first, then press 2 anytime you want a hint.";
+  }
+  return `Coach Gia hint: ${scenario.hint} Push back by voice, or press 1 to flag the scam.`;
+}
+
+export function presentDefenseTip(session: SessionState): { picked: DefenseTip; spoken: string } {
+  const isFirst = session.tipsSharedCount === 0;
+  const picked = pickDefenseTip(session.usedTipIds);
+  session.mode = "tip";
+  session.activeTip = picked;
+  session.activeScenario = null;
   session.activeNewsStory = null;
-  session.activePointer = null;
+  session.roleplayTurns = 0;
+  session.tipsSharedCount += 1;
   session.lastInterruptedUtterance = "";
 
-  const spoken = formatProjectStarterSpoken(picked);
-  session.history.push({ role: "user", content: `Walk me through an example AI project: ${picked.title}.` });
+  const spoken = formatDefenseTipSpoken(picked, isFirst);
+  session.history.push({ role: "user", content: "Give me a quick scam defense tip." });
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
   trimHistory(session);
@@ -326,10 +401,12 @@ export function presentNewsStory(
     const cleanTopic = options.topic.trim();
     const matched = findMatchingNewsStory(safeStories, cleanTopic, session.seenNewsKeys);
     if (!matched) {
-      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, a quick Did You Know pointer, or to plan an AI project?`;
+      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, press 1 for a Spot the Scam drill, or 3 for a defense tip?`;
       session.activeNewsStory = null;
-      session.activePointer = null;
+      session.activeScenario = null;
+      session.activeTip = null;
       session.mode = "explore";
+      session.roleplayTurns = 0;
       session.lastInterruptedUtterance = "";
       session.history.push({ role: "user", content: `News about ${cleanTopic}.` });
       session.history.push({ role: "assistant", content: spoken });
@@ -343,7 +420,9 @@ export function presentNewsStory(
     session.newsReadCount += 1;
     session.mode = "news";
     session.activeNewsStory = matched;
-    session.activePointer = null;
+    session.activeScenario = null;
+    session.activeTip = null;
+    session.roleplayTurns = 0;
     session.lastInterruptedUtterance = "";
 
     const spoken = formatNewsStorySpoken(matched, isFirst);
@@ -357,8 +436,10 @@ export function presentNewsStory(
   const nextStory = safeStories.find((item) => !session.seenNewsKeys.has(storyKey(item)));
   if (!nextStory) {
     session.activeNewsStory = null;
-    session.activePointer = null;
+    session.activeScenario = null;
+    session.activeTip = null;
     session.mode = "explore";
+    session.roleplayTurns = 0;
     session.lastInterruptedUtterance = "";
     session.history.push({
       role: "user",
@@ -376,7 +457,9 @@ export function presentNewsStory(
   session.newsReadCount += 1;
   session.mode = "news";
   session.activeNewsStory = nextStory;
-  session.activePointer = null;
+  session.activeScenario = null;
+  session.activeTip = null;
+  session.roleplayTurns = 0;
   session.lastInterruptedUtterance = "";
 
   const spoken = formatNewsStorySpoken(nextStory, isFirst);
@@ -396,8 +479,10 @@ export function rememberEducationalTurn(
   spokenText: string,
 ): void {
   session.mode = "explore";
+  session.activeScenario = null;
   session.activeNewsStory = null;
-  session.activePointer = null;
+  session.activeTip = null;
+  session.roleplayTurns = 0;
   session.lastInterruptedUtterance = "";
   session.history.push({ role: "user", content: userText });
   session.history.push({ role: "assistant", content: spokenText });
@@ -416,6 +501,14 @@ export function rememberAssistant(session: SessionState, text: string): string {
   session.lastAssistantFull = spoken;
   session.lastInterruptedUtterance = "";
   recordOpener(session, spoken);
+  if (session.mode === "roleplay") {
+    session.roleplayTurns += 1;
+    if (session.roleplayTurns >= 4) {
+      session.mode = "debrief";
+      session.drillsCompleted += 1;
+      session.roleplayTurns = 0;
+    }
+  }
   trimHistory(session);
   return spoken;
 }

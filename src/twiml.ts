@@ -28,7 +28,7 @@ export function buildVoiceTwiml(config: AppConfig): string {
     applicationReconnect: true,
     dtmfDetection: true,
     profanityFilter: true,
-    hints: "Gia, SwiftLearn, AI news, latest news, next story, tell me more, did you know, pointer, what is AI, AI fact, project, build a project, plan a project, automate, email parsing, workflow, Gmail, webhook, JSON, Ask a Human First, repeat, help, goodbye",
+    hints: "Gia, SwiftLearn, Spot the Scam, start a drill, scam, that's a scam, red flag, flag it, bank, security code, voice clone, grandparent, cousin, safe word, tech support, remote access, delivery, boss, invoice, utility, hint, next scenario, AI news, latest news, tell me more, defense tip, repeat, help, goodbye",
   });
   return response.toString();
 }
