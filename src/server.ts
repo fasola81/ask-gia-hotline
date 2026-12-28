@@ -43,7 +43,11 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    attachRelay(ws, llm, { news });
+    attachRelay(ws, llm, {
+      news,
+      coachVoice: config.ttsVoice,
+      ttsProvider: config.ttsProvider,
+    });
   });
 });
 

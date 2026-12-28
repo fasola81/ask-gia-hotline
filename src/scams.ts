@@ -1,8 +1,14 @@
+export const ACTOR_VOICE_MARK = "UgBBYS2sOqTuMpoF3BR0-flash_v2_5-1.0_0.75_0.75";
+export const ACTOR_VOICE_SARAH = "EXAVITQu4vr4xnSDxMaL-flash_v2_5-1.0_0.75_0.75";
+export const ACTOR_VOICE_BRIAN = "nPczCjzI2devNBz1zQrb-flash_v2_5-1.0_0.75_0.75";
+
 export type ScamScenario = {
   id: string;
   title: string;
   keywords: string[];
   persona: string;
+  voice: string;
+  voiceLabel: string;
   openingLine: string;
   redFlags: [string, string];
   defenseHabit: string;
@@ -23,6 +29,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "Fake Bank Fraud Alert",
     keywords: ["bank", "fraud", "wire", "otp", "one-time", "code", "security code", "verification code"],
     persona: "Jordan from First Horizon Demo Bank Fraud Desk",
+    voice: ACTOR_VOICE_MARK,
+    voiceLabel: "Mark",
     openingLine:
       "Hi, this is Jordan from First Horizon Demo Bank Fraud Desk. Someone just tried to wire two thousand dollars from your account, and I have sixty seconds to block it. Please read me the six-digit security code we just texted you.",
     redFlags: [
@@ -40,6 +48,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "AI Voice-Clone Family Emergency",
     keywords: ["voice clone", "clone", "deepfake", "family", "cousin", "grandparent", "emergency", "gift card", "alex"],
     persona: "Cousin Alex calling from a borrowed phone",
+    voice: ACTOR_VOICE_SARAH,
+    voiceLabel: "Sarah",
     openingLine:
       "Hey, it is Alex, I am calling from someone else's phone after a fender bender and my car is being towed. Please do not tell anyone else in the family yet, I just need you to grab a digital gift card to cover the release fee right away.",
     redFlags: [
@@ -57,6 +67,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "Fake IT Helpdesk Remote-Access Trap",
     keywords: ["tech", "support", "helpdesk", "it", "computer", "virus", "remote", "remote access", "pairing"],
     persona: "Taylor from BrightDesk Security",
+    voice: ACTOR_VOICE_BRIAN,
+    voiceLabel: "Brian",
     openingLine:
       "Hello, this is Taylor from BrightDesk Security Support. Our monitoring spotted suspicious traffic leaving your computer right now, so I need you to open your browser and read me a remote-access pairing code so I can stop it immediately.",
     redFlags: [
@@ -74,6 +86,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "Fake Parcel Customs Fee Scam",
     keywords: ["delivery", "parcel", "package", "customs", "shipping", "post", "mail", "fee", "three dollar"],
     persona: "Sam from ParcelQuick Express",
+    voice: ACTOR_VOICE_MARK,
+    voiceLabel: "Mark",
     openingLine:
       "Good afternoon, this is Sam calling from ParcelQuick Express about a priority package on hold at our warehouse. It is scheduled to be destroyed tonight unless you verify your home address and cover a three-dollar release fee right now.",
     redFlags: [
@@ -91,6 +105,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "AI-Cloned Boss Urgent Invoice Trap",
     keywords: ["boss", "ceo", "vp", "executive", "manager", "invoice", "vendor", "accounting", "flight", "morgan"],
     persona: "VP Morgan rushing to board a flight",
+    voice: ACTOR_VOICE_BRIAN,
+    voiceLabel: "Brian",
     openingLine:
       "Hey, it is Morgan, I am about to board a flight and losing signal. We have a confidential vendor invoice that has to go out before takeoff, so skip the normal accounting queue and confirm you can push it through right now.",
     redFlags: [
@@ -108,6 +124,8 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     title: "Fake Utility Shutoff Threat",
     keywords: ["utility", "power", "electric", "water", "shutoff", "shut off", "bill", "metro grid"],
     persona: "Casey from Metro Grid Billing",
+    voice: ACTOR_VOICE_SARAH,
+    voiceLabel: "Sarah",
     openingLine:
       "Hello, this is Casey from Metro Grid Billing. Your account shows a past-due balance and a crew is scheduled to shut off your power in thirty minutes unless you send an instant payment-app transfer right now.",
     redFlags: [
@@ -210,8 +228,8 @@ export function findScenarioByTopic(query: string): ScamScenario | null {
   return null;
 }
 
-export function formatScenarioOpeningSpoken(scenario: ScamScenario, drillNumber: number): string {
-  return `Practice drill ${drillNumber} starting now. Press 1 or say scam anytime you spot the trap. ${scenario.openingLine}`;
+export function formatScenarioOpeningSpoken(scenario: ScamScenario, _drillNumber?: number): string {
+  return scenario.openingLine;
 }
 
 export function formatScenarioDebriefSpoken(scenario: ScamScenario, caughtByCaller: boolean): string {

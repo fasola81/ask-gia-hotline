@@ -94,11 +94,12 @@ describe("planTurn", () => {
 
 describe("roleplay, debrief, news, and defense tips", () => {
   it("runs a drill, gives hints, flags the scam into Coach Gia debrief, and transitions cleanly on timeout", () => {
-    const session = createSession("CA1");
+    const session = createSession("CA1", "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75");
+    assert.equal(session.activeVoice, "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75");
     const { scenario, spoken } = startScamDrill(session, "bank-otp");
     assert.equal(session.mode, "roleplay");
     assert.equal(scenario.id, "bank-otp");
-    assert.match(spoken, /Practice drill 1/);
+    assert.equal(spoken, scenario.openingLine);
 
     const roleplayPrompt = buildSystemPrompt({
       mode: session.mode,

@@ -16,6 +16,7 @@ type RelayMessage = {
   token?: string;
   last?: boolean;
   handoffData?: string;
+  language?: { voice?: string };
 };
 
 type TurnWaiter = {
@@ -37,7 +38,9 @@ async function main(): Promise<void> {
 
   socket.on("message", (raw) => {
     const message = JSON.parse(raw.toString()) as RelayMessage;
-    if (message.type === "text") {
+    if (message.type === "config") {
+      output.write(`[voice -> ${message.language?.voice ?? "default"}]\n`);
+    } else if (message.type === "text") {
       if (activeTurn && activeTurn.firstTokenMs === null && (message.token ?? "").length > 0) {
         activeTurn.firstTokenMs = Date.now() - activeTurn.startMs;
       }

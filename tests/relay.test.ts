@@ -6,8 +6,17 @@ import type { ChatTurn } from "../src/conversation.js";
 import { createMockLlm, type LlmClient } from "../src/llm.js";
 import { createStaticNewsProvider, FALLBACK_NEWS_STORIES } from "../src/news.js";
 import { attachRelay, type RelayOptions } from "../src/relay.js";
+import { ACTOR_VOICE_BRIAN, ACTOR_VOICE_MARK, ACTOR_VOICE_SARAH } from "../src/scams.js";
 
-type RelayMsg = { type: string; token?: string; last?: boolean; handoffData?: string };
+const COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75";
+
+type RelayMsg = {
+  type: string;
+  token?: string;
+  last?: boolean;
+  handoffData?: string;
+  language?: { code?: string; ttsProvider?: string; voice?: string };
+};
 
 describe("ConversationRelay websocket", () => {
   it("runs a full Spot the Scam drill with DTMF 1 start, in-character sparring, hint, flag debrief, and next scenario", async () => {
@@ -30,36 +39,49 @@ describe("ConversationRelay websocket", () => {
         { type: "setup", callSid: "CA_TEST_DRILL" },
         { type: "dtmf", digit: "1" },
       ]);
-      assert.match(joinTokens(drill1), /Practice drill 1 starting now/);
+      assert.deepEqual(
+        drill1.find((m) => m.type === "config")?.language,
+        { code: "en-US", ttsProvider: "ElevenLabs", voice: ACTOR_VOICE_MARK },
+      );
       assert.match(joinTokens(drill1), /First Horizon Demo Bank/);
 
       const spar = await collectTurn(socket, [
         { type: "prompt", voicePrompt: "why would my bank ask for a code", last: true },
       ]);
+      assert.equal(spar.some((m) => m.type === "config"), false, "no redundant voice switch during sparring");
       assert.equal(spar.filter((r) => (r.token ?? "").length > 0).length >= 2, true);
       assert.match(joinTokens(spar), /forty-five minutes/);
       assert.match(seenPrompts[0] ?? "", /ACTIVE BENIGN EDUCATIONAL DRILL/);
 
       const hint = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
+      assert.equal(hint.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
       assert.match(joinTokens(hint), /Coach Gia hint:/);
 
+      const sparAgain = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "still sounds sketchy", last: true },
+      ]);
+      assert.equal(sparAgain.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_MARK);
+
       const debrief = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
+      assert.equal(debrief.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
       assert.match(joinTokens(debrief), /Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
 
       const drill2 = await collectTurn(socket, [{ type: "dtmf", digit: "1" }]);
-      assert.match(joinTokens(drill2), /Practice drill 2 starting now/);
+      assert.equal(drill2.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_SARAH);
       assert.match(joinTokens(drill2), /it is Alex/);
 
       const skip = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
-      assert.match(joinTokens(skip), /Practice drill 3 starting now/);
+      assert.equal(skip.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_BRIAN);
       assert.match(joinTokens(skip), /BrightDesk Security/);
 
       const voiceFlag = await collectTurn(socket, [
         { type: "prompt", voicePrompt: "that is a scam", last: true },
       ]);
+      assert.equal(voiceFlag.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
       assert.match(joinTokens(voiceFlag), /Freeze! Coach Gia here, nice catch on the Fake IT Helpdesk/);
 
       const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
+      assert.equal(bye.some((m) => m.type === "config"), false);
       assert.match(joinTokens(bye), /2 practice drills \(2 flagged\)/);
       assert.equal(bye.at(-1)?.type, "end");
     } finally {
@@ -125,6 +147,7 @@ describe("ConversationRelay websocket", () => {
     const piiReplies = await collectTurn(socket, [
       { type: "prompt", voicePrompt: "my card is 4111 1111 1111 1111", last: true },
     ]);
+    assert.equal(piiReplies.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
     assert.match(joinTokens(piiReplies), /safety timeout/i);
     assert.equal(seenHistories.length, 0);
 
@@ -214,8 +237,8 @@ describe("ConversationRelay websocket", () => {
     const greeting = joinTokens(replies);
 
     assert.match(greeting, /^Hello there, I am Gia, an A-I safety trainer/);
-    assert.match(greeting, /Spot the Scam roleplay drills/);
-    assert.match(greeting, /press 1 to jump right in\.$/);
+    assert.match(greeting, /another A-I voice will call in as a fictional scammer/);
+    assert.match(greeting, /3 for a defense tip\.$/);
 
     socket.close();
     await close();

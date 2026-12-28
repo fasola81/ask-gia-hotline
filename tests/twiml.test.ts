@@ -18,6 +18,7 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /voice="cgSgspJ2msm6clMCkdW9-flash_v2_5-0\.95_0\.75_0\.75"/);
     assert.match(xml, /ttsTextNormalization="auto"/);
     assert.match(xml, /backgroundnoisereduction="true"/);
+    assert.match(xml, /events="config-updated"/);
     assert.equal(xml.includes("welcomeGreeting="), false);
     assert.match(xml, /interruptible="any"/);
     assert.match(xml, /interruptSensitivity="low"/);

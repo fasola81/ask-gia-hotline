@@ -12,13 +12,16 @@ import {
 } from "../src/scams.js";
 
 describe("SCAM_SCENARIOS", () => {
-  it("contains 6 unique fictional pure-ASCII scenarios with red flags and roleplay briefs", () => {
+  it("contains 6 unique fictional pure-ASCII scenarios with distinct actor voices", () => {
     assert.equal(SCAM_SCENARIOS.length, 6);
     const ids = new Set<string>();
     for (const sc of SCAM_SCENARIOS) {
       assert.equal(ids.has(sc.id), false, `duplicate scenario id: ${sc.id}`);
       ids.add(sc.id);
       assert.equal(sc.redFlags.length, 2);
+      assert.equal(sc.voice.length > 10, true);
+      assert.equal(sc.voice.startsWith("cgSgspJ2msm6clMCkdW9"), false, `scenario must differ from Coach Gia: ${sc.id}`);
+      assert.equal(sc.voiceLabel.length > 2, true);
       assert.equal(sc.defenseHabit.length > 20, true);
       assert.equal(sc.hint.length > 20, true);
       assert.equal(/^[\x20-\x7E]+$/.test(sc.openingLine), true, `non-ASCII in opening: ${sc.id}`);
@@ -55,7 +58,7 @@ describe("SCAM_SCENARIOS", () => {
   it("formats opening and caught/timeout debrief cleanly", () => {
     const bank = SCAM_SCENARIOS[0]!;
     const opening = formatScenarioOpeningSpoken(bank, 1);
-    assert.match(opening, /^Practice drill 1 starting now\. Press 1 or say scam anytime/);
+    assert.equal(opening, bank.openingLine);
     assert.match(opening, /First Horizon Demo Bank/);
 
     const caught = formatScenarioDebriefSpoken(bank, true);

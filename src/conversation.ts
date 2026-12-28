@@ -36,6 +36,7 @@ export type ChatTurn = {
 export type SessionState = {
   callSid: string;
   mode: CallMode;
+  activeVoice: string;
   history: ChatTurn[];
   usedScenarioIds: Set<string>;
   activeScenario: ScamScenario | null;
@@ -111,10 +112,11 @@ const ABOUT_SWIFTLEARN_REQUEST =
 const ASK_HUMAN_FIRST_REQUEST =
   /\b(?:ask (?:a )?human first|human first rule|responsible ai|core principles)\b/i;
 
-export function createSession(callSid: string): SessionState {
+export function createSession(callSid: string, initialVoice = ""): SessionState {
   return {
     callSid,
     mode: "explore",
+    activeVoice: initialVoice,
     history: [],
     usedScenarioIds: new Set<string>(),
     activeScenario: null,

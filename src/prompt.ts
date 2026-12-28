@@ -11,7 +11,7 @@ export type CallSummary = {
 };
 
 export const WELCOME_GREETING =
-  "Hello there, I am Gia, an AI safety trainer from SwiftLearn dot A I, not a person, so please skip real private info. Here you can test your instincts in safe live Spot the Scam roleplay drills, hear real AI news, or grab a quick defense tip. Take your time, and say start a drill or press 1 to jump right in.";
+  "Hello there, I am Gia, an AI safety trainer from SwiftLearn dot A I, not a person, so please skip real private info. When you start a Spot the Scam drill, another AI voice will call in as a fictional scammer, and you can push back or press 1 anytime to bring me right back. Say start a drill or press 1 to jump in, press 2 for live AI news, or 3 for a defense tip.";
 
 export const ABOUT_SWIFTLEARN_SPOKEN =
   "SwiftLearn dot A I helps kids, families, and adults think first and use AI with care. We offer 49 free online courses, daily AI news, and hands-on classes in Springfield, New Jersey. Whenever you are ready, press 1 for a Spot the Scam drill, 2 for live AI news, or 3 for a defense tip.";
