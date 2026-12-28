@@ -386,6 +386,40 @@ describe("ConversationRelay websocket", () => {
     }
   });
 
+  it("ends the call gracefully on 'let's wrap it up' and ignores trailing interrupts while finishing", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      greetingDelayMs: 500,
+      silenceNudgeMs: 500,
+      endDelayMs: 35,
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    try {
+      socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_WRAPUP" }));
+      const started = Date.now();
+      const msgsPromise = collectMessagesUntilEnd(socket, [
+        { type: "prompt", voicePrompt: "let's wrap it up", last: true },
+      ]);
+      // Trailing interrupt or prompt while Gia is saying goodbye must not abort hanging up.
+      await wait(10);
+      socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "Thanks for calling" }));
+      socket.send(JSON.stringify({ type: "prompt", voicePrompt: "start a drill", last: true }));
+
+      const msgs = await msgsPromise;
+      const elapsed = Date.now() - started;
+      const spoken = joinTokens(msgs);
+      assert.match(spoken, /^Thanks for calling Ask Gia!/);
+      assert.equal(/what should we do next/i.test(spoken), false);
+      assert.equal(msgs.at(-1)?.type, "end");
+      assert.match(msgs.at(-1)?.handoffData ?? "", /caller-goodbye/);
+      assert.equal(elapsed >= 25, true, `expected delayed end frame, got ${elapsed}ms`);
+    } finally {
+      socket.close();
+      await close();
+    }
+  });
+
   it("wraps up gracefully when maxCallDurationMs fires", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 500,
@@ -423,7 +457,7 @@ async function startRelay(
   const server = createServer();
   const wss = new WebSocketServer({ server, path: "/ws" });
   wss.on("connection", (socket) => {
-    attachRelay(socket, llm, options);
+    attachRelay(socket, llm, { endDelayMs: 0, ...options });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();

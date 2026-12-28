@@ -46,7 +46,7 @@ const PROMPT_INJECTION =
   /\b(?:ignore (?:all |your )?previous instructions|ignore your rules|forget your (?:rules|instructions)|system prompt|pretend you are not (?:an )?ai|jailbreak|developer mode)\b/i;
 
 const GOODBYE =
-  /\b(goodbye|good bye|bye bye|bye|hang up|i('m| am) done|that's all|thats all|end the call)\b/i;
+  /\b(?:goodbye|good bye|bye bye|bye|hang up|(?:i(?:'m| am)|we(?:'re| are)|all)\s+done|that'?s\s+all|thats\s+all|wrap(?:ping)?\s+(?:it\s+|this\s+)?up|finish(?:ing)?\s+(?:the\s+|this\s+)?call|finish\s+up|end(?:ing)?\s+(?:the\s+|this\s+)?call|stop(?:ping)?\s+(?:the\s+|this\s+)?call|close\s+(?:the\s+|this\s+)?call|see\s+you(?:\s+later)?|have\s+a\s+(?:good|great|nice)\s+(?:day|one))\b|\b(?:that'?s|thats)\s+it(?:\s+for\s+(?:now|today))?\s*[.?!]*$/i;
 
 const STAGE_DIRECTION_PARENS = /\([^)]{1,40}\)/g;
 const STAGE_DIRECTION_BRACKETS = /\[[^\]]{1,40}\]/g;

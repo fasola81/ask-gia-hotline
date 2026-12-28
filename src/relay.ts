@@ -41,6 +41,7 @@ export type RelayOptions = {
   silenceNudgeMs?: number;
   roleplaySilenceMs?: number;
   maxCallDurationMs?: number;
+  endDelayMs?: number;
   estimateSpeechMs?: (text: string) => number;
   news?: NewsProvider;
   coachVoice?: string;
@@ -61,6 +62,8 @@ const turnSeqs = new Map<string, number>();
 const greetingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const maxCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const endTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const endingSessions = new Set<string>();
 
 function nextTurnSeq(callSid: string): number {
   const next = (turnSeqs.get(callSid) ?? 0) + 1;
@@ -82,17 +85,23 @@ function defaultEstimateRoleplaySpeechMs(text: string): number {
   return Math.min(30_000, Math.max(2_500, Math.round(words * 390) + 1_500));
 }
 
+function estimateEndDelayMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(12_000, Math.max(2_500, Math.round(words * 420) + 1_200));
+}
+
 export function getSessionCount(): number {
   return sessions.size;
 }
 
 export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayOptions = {}): void {
   const hasCustomEstimator = Boolean(options.estimateSpeechMs);
-  const resolved: Required<RelayOptions> = {
+  const resolved = {
     greetingDelayMs: options.greetingDelayMs ?? DEFAULT_GREETING_DELAY_MS,
     silenceNudgeMs: options.silenceNudgeMs ?? DEFAULT_SILENCE_NUDGE_MS,
     roleplaySilenceMs: options.roleplaySilenceMs ?? DEFAULT_ROLEPLAY_SILENCE_MS,
     maxCallDurationMs: options.maxCallDurationMs ?? DEFAULT_MAX_CALL_DURATION_MS,
+    endDelayMs: options.endDelayMs,
     estimateSpeechMs: options.estimateSpeechMs ?? defaultEstimateSpeechMs,
     news: options.news ?? createStaticNewsProvider(),
     coachVoice: options.coachVoice ?? DEFAULT_COACH_VOICE,
@@ -119,10 +128,22 @@ export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayO
   });
 }
 
+type ResolvedRelayOptions = {
+  greetingDelayMs: number;
+  silenceNudgeMs: number;
+  roleplaySilenceMs: number;
+  maxCallDurationMs: number;
+  endDelayMs?: number;
+  estimateSpeechMs: (text: string) => number;
+  news: NewsProvider;
+  coachVoice: string;
+  ttsProvider: string;
+};
+
 async function handleMessage(
   socket: RelaySocket,
   llm: LlmClient,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   hasCustomEstimator: boolean,
   raw: string,
 ): Promise<void> {
@@ -162,6 +183,10 @@ async function handleMessage(
     return;
   }
 
+  if (endingSessions.has(callSid) && (type === "interrupt" || type === "dtmf" || type === "prompt")) {
+    return;
+  }
+
   if (type === "interrupt") {
     if (
       !session.newsFetchInFlight &&
@@ -194,9 +219,10 @@ async function handleMessage(
 
     if (digit === "*" || digit === "#") {
       abortTurn(callSid);
+      const closing = signOff(currentSummary(session));
       ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
-      speak(socket, signOff(currentSummary(session)), true);
-      endSession(socket, callSid, "caller-dtmf-goodbye");
+      speak(socket, closing, true);
+      endSession(socket, callSid, "caller-dtmf-goodbye", closing, opts.endDelayMs);
       return;
     }
     if (digit === "1") {
@@ -279,7 +305,7 @@ async function handleMessage(
 async function handlePrompt(
   socket: RelaySocket,
   llm: LlmClient,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   hasCustomEstimator: boolean,
   session: SessionState,
   voicePrompt: string,
@@ -365,7 +391,7 @@ async function handlePrompt(
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, plan.text, true);
     if (plan.endCall) {
-      endSession(socket, session.callSid, "caller-goodbye");
+      endSession(socket, session.callSid, "caller-goodbye", plan.text, opts.endDelayMs);
     } else {
       scheduleSilenceNudge(socket, session, plan.text, opts, hasCustomEstimator);
     }
@@ -381,7 +407,7 @@ async function handlePrompt(
 async function streamLlmTurn(
   socket: RelaySocket,
   llm: LlmClient,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   hasCustomEstimator: boolean,
   session: SessionState,
   mySeq: number,
@@ -513,7 +539,7 @@ function currentSummary(session: SessionState) {
 function startMaxCallTimer(
   socket: RelaySocket,
   session: SessionState,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   _hasCustomEstimator: boolean,
 ): void {
   if (maxCallTimers.has(session.callSid)) {
@@ -529,7 +555,7 @@ function startMaxCallTimer(
     const wrapUp = `${MAX_CALL_WRAP_UP_PREFIX} ${signOff(currentSummary(session))}`;
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, wrapUp, true);
-    endSession(socket, session.callSid, "max-call-duration");
+    endSession(socket, session.callSid, "max-call-duration", wrapUp, opts.endDelayMs);
   }, opts.maxCallDurationMs);
   maxCallTimers.set(session.callSid, timer);
 }
@@ -537,7 +563,7 @@ function startMaxCallTimer(
 function scheduleWelcomeGreeting(
   socket: RelaySocket,
   session: SessionState,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   hasCustomEstimator: boolean,
 ): void {
   clearGreetingTimer(session.callSid);
@@ -561,7 +587,7 @@ function scheduleSilenceNudge(
   socket: RelaySocket,
   session: SessionState,
   lastSpokenText: string,
-  opts: Required<RelayOptions>,
+  opts: ResolvedRelayOptions,
   hasCustomEstimator: boolean,
 ): void {
   clearSilenceTimer(session.callSid);
@@ -639,12 +665,18 @@ function clearAllTimers(callSid: string): void {
     clearTimeout(maxTimer);
     maxCallTimers.delete(callSid);
   }
+  const endTimer = endTimers.get(callSid);
+  if (endTimer) {
+    clearTimeout(endTimer);
+    endTimers.delete(callSid);
+  }
 }
 
 function cleanupCall(callSid: string): void {
   nextTurnSeq(callSid);
   clearAllTimers(callSid);
   abortTurn(callSid);
+  endingSessions.delete(callSid);
   sessions.delete(callSid);
   aborters.delete(callSid);
   turnSeqs.delete(callSid);
@@ -702,17 +734,46 @@ function sendText(socket: RelaySocket, token: string, last: boolean): void {
   );
 }
 
-function endSession(socket: RelaySocket, callSid: string, reason: string): void {
-  clearAllTimers(callSid);
+function endSession(
+  socket: RelaySocket,
+  callSid: string,
+  reason: string,
+  spokenText: string,
+  endDelayMs?: number,
+): void {
+  clearGreetingTimer(callSid);
+  clearSilenceTimer(callSid);
+  const maxTimer = maxCallTimers.get(callSid);
+  if (maxTimer) {
+    clearTimeout(maxTimer);
+    maxCallTimers.delete(callSid);
+  }
+  endingSessions.add(callSid);
   if (socket.readyState !== socket.OPEN) {
     return;
   }
-  socket.send(
-    JSON.stringify({
-      type: "end",
-      handoffData: JSON.stringify({ reason }),
-    }),
-  );
+  const sendEnd = () => {
+    endTimers.delete(callSid);
+    if (socket.readyState !== socket.OPEN) {
+      return;
+    }
+    socket.send(
+      JSON.stringify({
+        type: "end",
+        handoffData: JSON.stringify({ reason }),
+      }),
+    );
+  };
+  const delay = endDelayMs !== undefined ? endDelayMs : estimateEndDelayMs(spokenText);
+  if (delay <= 0) {
+    sendEnd();
+    return;
+  }
+  const existing = endTimers.get(callSid);
+  if (existing) {
+    clearTimeout(existing);
+  }
+  endTimers.set(callSid, setTimeout(sendEnd, delay));
 }
 
 function abortTurn(callSid: string): void {
