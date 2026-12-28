@@ -32,7 +32,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_MARK,
     voiceLabel: "Mark",
     openingLine:
-      "Jordan from First Horizon Demo Bank. A two-thousand-dollar wire clears in sixty seconds. Read me the six-digit code we just texted you to block it.",
+      "Hi, this is Jordan from First Horizon Demo Bank Fraud Desk. Someone just tried to wire two thousand dollars from your account, and I have sixty seconds to block it. Please read me the six-digit security code we just texted you.",
     redFlags: [
       "a sixty-second panic timer",
       "asking for a texted security code",
@@ -51,7 +51,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_SARAH,
     voiceLabel: "Sarah",
     openingLine:
-      "Hey, it is Alex on a borrowed phone after a fender bender. Please do not tell the family yet, just send a digital gift card for the tow truck.",
+      "Hey, it is Alex, I am calling from someone else's phone after a fender bender and my car is being towed. Please do not tell anyone else in the family yet, I just need you to grab a digital gift card to cover the release fee right away.",
     redFlags: [
       "demanding secrecy from your family",
       "asking for gift cards from a strange number",
@@ -70,7 +70,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_BRIAN,
     voiceLabel: "Brian",
     openingLine:
-      "Taylor from BrightDesk Security. We spotted suspicious traffic on your laptop. Read me your remote-access pairing code now so I can stop it.",
+      "Hello, this is Taylor from BrightDesk Security Support. Our monitoring spotted suspicious traffic leaving your computer right now, so I need you to open your browser and read me a remote-access pairing code so I can stop it immediately.",
     redFlags: [
       "an unexpected virus warning call",
       "asking for a remote-access pairing code",
@@ -89,7 +89,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_MARK,
     voiceLabel: "Mark",
     openingLine:
-      "Sam from ParcelQuick Express. Your package gets destroyed tonight unless you confirm your address and pay a three-dollar release fee now.",
+      "Good afternoon, this is Sam calling from ParcelQuick Express about a priority package on hold at our warehouse. It is scheduled to be destroyed tonight unless you verify your home address and cover a three-dollar release fee right now.",
     redFlags: [
       "threatening to destroy a mystery package tonight",
       "demanding your address and a tiny surprise fee",
@@ -108,7 +108,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_BRIAN,
     voiceLabel: "Brian",
     openingLine:
-      "Hey, it is Morgan boarding a flight. Skip accounting and push this confidential vendor invoice through before takeoff.",
+      "Hey, it is Morgan, I am about to board a flight and losing signal. We have a confidential vendor invoice that has to go out before takeoff, so skip the normal accounting queue and confirm you can push it through right now.",
     redFlags: [
       "demanding you bypass accounting approvals",
       "using a rushed flight so you cannot verify",
@@ -127,7 +127,7 @@ export const SCAM_SCENARIOS: ScamScenario[] = [
     voice: ACTOR_VOICE_SARAH,
     voiceLabel: "Sarah",
     openingLine:
-      "Casey from Metro Grid Billing. Power shuts off in thirty minutes unless you send an instant payment-app transfer right now.",
+      "Hello, this is Casey from Metro Grid Billing. Your account shows a past-due balance and a crew is scheduled to shut off your power in thirty minutes unless you send an instant payment-app transfer right now.",
     redFlags: [
       "threatening a thirty-minute shutoff with no notice",
       "demanding an instant payment-app transfer",

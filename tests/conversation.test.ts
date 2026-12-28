@@ -46,6 +46,64 @@ describe("planTurn", () => {
     assert.equal(planTurn(session, "tell me about SwiftLearn").type, "llm");
   });
 
+  it("routes spoken option numbers accurately inside and outside roleplay, and guards check-mode acks", () => {
+    const session = createSession("CA_SPOKEN");
+
+    // Outside roleplay (explore mode).
+    for (const phrase of ["one", "1", "option 1", "number one please", "let's do 1"]) {
+      assert.deepEqual(planTurn(session, phrase), { type: "start_drill" }, `explore: ${phrase}`);
+    }
+    for (const phrase of ["two", "2", "option 2", "number two please", "let's try 2"]) {
+      assert.deepEqual(planTurn(session, phrase), { type: "tip" }, `explore: ${phrase}`);
+    }
+    for (const phrase of ["three", "3", "option 3", "number three please", "let's do 3"]) {
+      assert.deepEqual(planTurn(session, phrase), { type: "check_call" }, `explore: ${phrase}`);
+    }
+
+    // In debrief mode, "three" must switch to check_call instead of falling through to LLM.
+    startScamDrill(session, "bank-otp");
+    flagActiveScam(session);
+    assert.equal(session.mode, "debrief");
+    for (const phrase of ["three", "3", "option 3", "number three please", "let's do 3"]) {
+      assert.deepEqual(planTurn(session, phrase), { type: "check_call" }, `debrief: ${phrase}`);
+    }
+
+    // In roleplay mode, spoken 1/2/3 map to flag_scam, hint, and next drill.
+    startScamDrill(session, "bank-otp");
+    assert.equal(session.mode, "roleplay");
+    assert.deepEqual(planTurn(session, "one"), { type: "flag_scam" });
+    assert.deepEqual(planTurn(session, "option 1"), { type: "flag_scam" });
+    assert.deepEqual(planTurn(session, "two"), { type: "hint" });
+    assert.deepEqual(planTurn(session, "option 2"), { type: "hint" });
+    assert.deepEqual(planTurn(session, "three"), { type: "start_drill" });
+    assert.deepEqual(planTurn(session, "option 3"), { type: "start_drill" });
+
+    // In check mode, bare acknowledgment waits for caller details without NEXT_OPTIONS_PROMPT.
+    startCheckCallIntro(session);
+    assert.equal(session.mode, "check");
+    const ack = planTurn(session, "okay");
+    assert.equal(ack.type, "speak");
+    if (ack.type === "speak") {
+      assert.equal(ack.endCall, false);
+      assert.equal(ack.storeInHistory, false);
+      assert.match(ack.text, /listening|what happened/i);
+      assert.equal(/what should we do next/i.test(ack.text), false);
+    }
+
+    // Stories containing digits must NOT be swallowed as spoken option numbers.
+    assert.deepEqual(planTurn(session, "someone called asking for 3 gift cards"), {
+      type: "check_call",
+      userText: "someone called asking for 3 gift cards",
+    });
+
+    // Thinking pause ("one second") must still be handled before SPOKEN_OPTION_1.
+    const pause = planTurn(session, "one second");
+    assert.equal(pause.type, "speak");
+    if (pause.type === "speak") {
+      assert.match(pause.text, /take your time/i);
+    }
+  });
+
   it("handles in-roleplay callouts, hints, pushback, and clean exits", () => {
     const session = createSession("CA1");
     startScamDrill(session, "bank-otp");

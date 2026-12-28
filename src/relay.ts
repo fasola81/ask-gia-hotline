@@ -372,8 +372,8 @@ async function handlePrompt(
     return;
   }
 
-  if (session.mode === "check" && session.checksCount === 0) {
-    session.checksCount = 1;
+  if (session.mode === "check") {
+    session.checksCount += 1;
   }
   await streamLlmTurn(socket, llm, opts, hasCustomEstimator, session, mySeq, plan.userText);
 }

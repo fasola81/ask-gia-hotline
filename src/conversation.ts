@@ -84,6 +84,15 @@ const HELP_REQUEST =
 const THINKING_PAUSE =
   /^\s*(?:um+|uh+|hmm+|er+|hold on|wait(?: a sec(?:ond)?| a minute)?|one sec(?:ond)?|give me a sec(?:ond)?|just a sec(?:ond)?|let me think|still thinking|thinking)\s*[.?!,]*$/i;
 
+const SPOKEN_OPTION_1 =
+  /^\s*(?:(?:i(?:'d| would)?\s+like|i\s+want|can\s+we\s+do|let'?s\s+(?:do|try)|give\s+me|go\s+with|press|choose|select|pick|try)\s+)?(?:option\s+|number\s+)?(?:1|one)(?:\s+please)?\s*[.?!]*$/i;
+const SPOKEN_OPTION_2 =
+  /^\s*(?:(?:i(?:'d| would)?\s+like|i\s+want|can\s+we\s+do|let'?s\s+(?:do|try)|give\s+me|go\s+with|press|choose|select|pick|try)\s+)?(?:option\s+|number\s+)?(?:2|two)(?:\s+please)?\s*[.?!]*$/i;
+const SPOKEN_OPTION_3 =
+  /^\s*(?:(?:i(?:'d| would)?\s+like|i\s+want|can\s+we\s+do|let'?s\s+(?:do|try)|give\s+me|go\s+with|press|choose|select|pick|try)\s+)?(?:option\s+|number\s+)?(?:3|three)(?:\s+please)?\s*[.?!]*$/i;
+const CHECK_CALL_ACK =
+  /^\s*(?:ok|okay|sure|yes|yeah|yep|alright|all right|got it|ready|go ahead)\s*[.?!]*$/i;
+
 const FLAG_SCAM_REQUEST =
   /\b(?:that'?s a scam|this is a scam|you'?re a scam(?:mer)?|scam(?:mer)?|flag (?:it|the scam|this)|red flag|caught you|fake (?:bank|call|caller|support|boss|utility|delivery|parcel)|phishing|vishing|voice clone|deepfake|i(?:'m| am) hanging up|hang up and call|call the (?:bank|official number|number on the back)|not giving you (?:the |my )?(?:code|money|gift card|access|address|number)|nice try)\b|^\s*(?:flag|scam|freeze|bust(?:ed)?)\s*[.?!]*$/i;
 const HINT_REQUEST =
@@ -200,13 +209,13 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
 
   // Active Spot the Scam roleplay sparring.
   if (session.mode === "roleplay" && session.activeScenario) {
-    if (FLAG_SCAM_REQUEST.test(normalized)) {
+    if (SPOKEN_OPTION_1.test(normalized) || FLAG_SCAM_REQUEST.test(normalized)) {
       return { type: "flag_scam" };
     }
-    if (HINT_REQUEST.test(normalized)) {
+    if (SPOKEN_OPTION_2.test(normalized) || HINT_REQUEST.test(normalized)) {
       return { type: "hint" };
     }
-    if (NEXT_DRILL_REQUEST.test(normalized)) {
+    if (SPOKEN_OPTION_3.test(normalized) || NEXT_DRILL_REQUEST.test(normalized)) {
       return { type: "start_drill" };
     }
     if (CHECK_CALL_EXIT_FROM_ROLEPLAY.test(normalized)) {
@@ -219,6 +228,25 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
       return { type: "tip" };
     }
     return { type: "llm", userText: normalized };
+  }
+
+  // Spoken option numbers outside roleplay.
+  if (SPOKEN_OPTION_1.test(normalized)) {
+    return { type: "start_drill" };
+  }
+  if (SPOKEN_OPTION_2.test(normalized)) {
+    return { type: "tip" };
+  }
+  if (SPOKEN_OPTION_3.test(normalized)) {
+    return { type: "check_call" };
+  }
+  if (session.mode === "check" && CHECK_CALL_ACK.test(normalized)) {
+    return {
+      type: "speak",
+      text: "Go ahead, I am listening — what happened on the call?",
+      endCall: false,
+      storeInHistory: false,
+    };
   }
 
   // Follow-ups on the active defense tip or debrief.

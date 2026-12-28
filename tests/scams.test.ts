@@ -59,7 +59,9 @@ describe("SCAM_SCENARIOS", () => {
     const bank = SCAM_SCENARIOS[0]!;
     const opening = formatScenarioOpeningSpoken(bank, 1);
     assert.equal(opening, bank.openingLine);
-    assert.match(opening, /First Horizon Demo Bank/);
+    assert.match(opening, /^Hi, this is Jordan from First Horizon Demo Bank Fraud Desk\./);
+    assert.match(opening, /Someone just tried to wire two thousand dollars/);
+    assert.match(opening, /six-digit security code/);
 
     const caught = formatScenarioDebriefSpoken(bank, true);
     assert.match(caught, /^Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);

@@ -136,6 +136,48 @@ describe("ConversationRelay websocket", () => {
     }
   });
 
+  it("handles spoken option 3 from debrief by waiting for details before reading options again", async () => {
+    const { port, close } = await startRelay(createMockLlm());
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    try {
+      await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_VOICE_OPT3" },
+        { type: "dtmf", digit: "1" },
+      ]);
+
+      const debrief = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "that is a scam", last: true },
+      ]);
+      assert.match(joinTokens(debrief), /Freeze! Coach Gia here/);
+
+      const checkIntro = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "three", last: true },
+      ]);
+      const introSpoken = joinTokens(checkIntro);
+      assert.match(introSpoken, /skipping real names or numbers/i);
+      assert.equal(/what should we do next/i.test(introSpoken), false);
+
+      const checkReply = await collectTurn(socket, [
+        {
+          type: "prompt",
+          voicePrompt: "someone called me asking for gift cards",
+          last: true,
+        },
+      ]);
+      const checkSpoken = joinTokens(checkReply);
+      assert.match(checkSpoken, /Strong scam warning/i);
+      assert.match(
+        checkSpoken,
+        /What should we do next\? Say start a drill or press 1, defense tip or press 2, or check a call or press 3\.$/,
+      );
+    } finally {
+      socket.close();
+      await close();
+    }
+  });
+
   it("auto-explains with Coach Gia if caller stays silent after a scenario, even after trailing DTMF interrupt", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 500,
