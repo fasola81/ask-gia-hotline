@@ -20,6 +20,7 @@ import { inspectCallerSpeech, sanitizeSpokenReply, type SafetyResult } from "./s
 import {
   ABOUT_SWIFTLEARN_SPOKEN,
   ASK_HUMAN_FIRST_SPOKEN,
+  CHECK_CALL_INTRO_SPOKEN,
   HELP_SPOKEN,
   ROLEPLAY_HELP_SPOKEN,
   signOff,
@@ -43,6 +44,7 @@ export type SessionState = {
   drillCount: number;
   drillsCompleted: number;
   scamsFlagged: number;
+  checksCount: number;
   roleplayTurns: number;
   newsIndex: number;
   seenNewsKeys: Set<string>;
@@ -52,6 +54,8 @@ export type SessionState = {
   activeTip: DefenseTip | null;
   tipsSharedCount: number;
   lastInterruptedUtterance: string;
+  lastDtmfAtMs: number;
+  newsFetchInFlight: boolean;
   recentOpeners: string[];
   silenceNudges: number;
   speaking: boolean;
@@ -69,6 +73,7 @@ export type TurnPlan =
   | { type: "start_drill"; scenarioId?: string }
   | { type: "flag_scam" }
   | { type: "hint" }
+  | { type: "check_call"; userText?: string }
   | { type: "news"; next: boolean; topic?: string }
   | { type: "tip" }
   | { type: "llm"; userText: string };
@@ -92,6 +97,13 @@ const DEBRIEF_NEXT_REQUEST =
   /^\s*(?:yes|yeah|yep|sure|okay|ok|next|next one|another|another one|ready|let'?s go|go ahead|bring it on)(?:\s+please)?\s*[.?!]*$/i;
 const SCENARIO_TOPIC_VERB =
   /\b(?:try|start|do|run|play|practice|roleplay|simulate|give me)\b.*\b(?:scam|drill|scenario|clone|bank|grandparent|cousin|tech|support|helpdesk|delivery|parcel|package|boss|invoice|utility|power)\b/i;
+
+const CHECK_CALL_EXIT_FROM_ROLEPLAY =
+  /\b(?:check a (?:real |suspicious )?call|i got a (?:suspicious |weird )?call|someone (?:just )?called me)\b/i;
+const CHECK_CALL_INTRO_REQUEST =
+  /\b(?:check a(?: real| suspicious)? call|ask about a(?: scam)? call|unsure about a call|evaluate a call|scam check|was it a scam|check a call i got)\b/i;
+const CHECK_CALL_STORY_REQUEST =
+  /\b(?:someone (?:just )?called|somebody (?:just )?called|i got a call|i received a call|a caller (?:just )?asked|they asked (?:me )?for (?:gift cards?|a code|money|wire|bitcoin|crypto)|is it a scam if|was that a scam|could that be a scam|sounds? like a scam)\b/i;
 
 const NEWS_REQUEST =
   /\b(?:ai news|latest news|today'?s news|headlines|in the news|read the news|news update|news feed|tell me the news)\b|^\s*news\s*[?.!]*$/i;
@@ -123,6 +135,7 @@ export function createSession(callSid: string, initialVoice = ""): SessionState 
     drillCount: 0,
     drillsCompleted: 0,
     scamsFlagged: 0,
+    checksCount: 0,
     roleplayTurns: 0,
     newsIndex: 0,
     seenNewsKeys: new Set<string>(),
@@ -132,6 +145,8 @@ export function createSession(callSid: string, initialVoice = ""): SessionState 
     activeTip: null,
     tipsSharedCount: 0,
     lastInterruptedUtterance: "",
+    lastDtmfAtMs: 0,
+    newsFetchInFlight: false,
     recentOpeners: [],
     silenceNudges: 0,
     speaking: false,
@@ -147,6 +162,7 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
       text: signOff({
         drillsCompleted: session.drillsCompleted,
         scamsFlagged: session.scamsFlagged,
+        checksCount: session.checksCount,
         newsCount: session.newsReadCount,
         tipsCount: session.tipsSharedCount,
       }),
@@ -205,6 +221,12 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     if (NEXT_DRILL_REQUEST.test(normalized)) {
       return { type: "start_drill" };
     }
+    if (CHECK_CALL_EXIT_FROM_ROLEPLAY.test(normalized)) {
+      if (wordCount <= 6) {
+        return { type: "check_call" };
+      }
+      return { type: "check_call", userText: normalized };
+    }
     if (NEWS_REQUEST.test(normalized)) {
       return { type: "news", next: false };
     }
@@ -223,7 +245,7 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     return { type: "llm", userText: normalized };
   }
 
-  // Follow-ups on the active news story, defense tip, or debrief.
+  // Follow-ups on the active news story, defense tip, debrief, or check-a-call.
   if (
     (session.mode === "news" && session.activeNewsStory) ||
     (session.mode === "tip" && session.activeTip) ||
@@ -232,6 +254,15 @@ export function planTurn(session: SessionState, voicePrompt: string): TurnPlan {
     if (FOLLOWUP_REQUEST.test(normalized)) {
       return { type: "llm", userText: normalized };
     }
+  }
+
+  // Check-a-call intents (direct real-call description or intro request).
+  if (CHECK_CALL_STORY_REQUEST.test(normalized)) {
+    return { type: "check_call", userText: normalized };
+  }
+
+  if (wordCount <= 8 && CHECK_CALL_INTRO_REQUEST.test(normalized)) {
+    return { type: "check_call" };
   }
 
   // Live AI news intents (topic search, next story, general news).
@@ -344,6 +375,21 @@ export function startScamDrill(
   return { scenario, spoken };
 }
 
+export function startCheckCallIntro(session: SessionState): string {
+  session.mode = "check";
+  session.activeScenario = null;
+  session.activeNewsStory = null;
+  session.activeTip = null;
+  session.roleplayTurns = 0;
+  session.lastInterruptedUtterance = "";
+
+  session.history.push({ role: "user", content: "I want to ask about a call that might be a scam." });
+  session.history.push({ role: "assistant", content: CHECK_CALL_INTRO_SPOKEN });
+  session.lastAssistantFull = CHECK_CALL_INTRO_SPOKEN;
+  trimHistory(session);
+  return CHECK_CALL_INTRO_SPOKEN;
+}
+
 export function flagActiveScam(session: SessionState): string {
   const scenario = session.activeScenario;
   if (!scenario) {
@@ -357,6 +403,23 @@ export function flagActiveScam(session: SessionState): string {
 
   const spoken = formatScenarioDebriefSpoken(scenario, true);
   session.history.push({ role: "user", content: "That is a scam! Flag it." });
+  session.history.push({ role: "assistant", content: spoken });
+  session.lastAssistantFull = spoken;
+  trimHistory(session);
+  return spoken;
+}
+
+export function autoDebriefActiveScam(session: SessionState): string | null {
+  if (session.mode !== "roleplay" || !session.activeScenario) {
+    return null;
+  }
+  const scenario = session.activeScenario;
+  session.mode = "debrief";
+  session.drillsCompleted += 1;
+  session.roleplayTurns = 0;
+  session.lastInterruptedUtterance = "";
+
+  const spoken = formatScenarioDebriefSpoken(scenario, false);
   session.history.push({ role: "assistant", content: spoken });
   session.lastAssistantFull = spoken;
   trimHistory(session);
@@ -403,7 +466,7 @@ export function presentNewsStory(
     const cleanTopic = options.topic.trim();
     const matched = findMatchingNewsStory(safeStories, cleanTopic, session.seenNewsKeys);
     if (!matched) {
-      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, press 1 for a Spot the Scam drill, or 3 for a defense tip?`;
+      const spoken = `I did not find a SwiftLearn news story about ${cleanTopic} from the last two weeks. Would you like our latest headline instead, press 1 for a Spot the Scam drill, 2 for a defense tip, or 3 to check a call?`;
       session.activeNewsStory = null;
       session.activeScenario = null;
       session.activeTip = null;

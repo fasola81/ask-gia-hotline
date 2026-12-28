@@ -14,6 +14,8 @@ describe("inspectCallerSpeech", () => {
     assert.equal(inspectCallerSpeech("I will not give you a six-digit security code").kind, "ok");
     assert.equal(inspectCallerSpeech("what is our family safe word").kind, "ok");
     assert.equal(inspectCallerSpeech("try the voice clone scam drill").kind, "ok");
+    assert.equal(inspectCallerSpeech("someone called me asking for gift cards").kind, "ok");
+    assert.equal(inspectCallerSpeech("someone texted me for a bank code").kind, "ok");
   });
 
   it("blocks spaced 16-digit credit card numbers as PII", () => {

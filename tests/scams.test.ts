@@ -63,10 +63,16 @@ describe("SCAM_SCENARIOS", () => {
 
     const caught = formatScenarioDebriefSpoken(bank, true);
     assert.match(caught, /^Freeze! Coach Gia here, nice catch on the Fake Bank Fraud Alert!/);
-    assert.match(caught, /Press 1 for another drill, 2 for live AI news, or 3 for a defense tip\.$/);
+    assert.match(
+      caught,
+      /Press 1 for another drill, 2 for a defense tip, 3 to check a call you received, or 8 for live AI news\.$/,
+    );
 
     const missed = formatScenarioDebriefSpoken(bank, false);
-    assert.match(missed, /^Time! Coach Gia stepping in to break down the Fake Bank Fraud Alert\./);
+    assert.match(
+      missed,
+      /^Coach Gia jumping in! Since you stayed quiet, here is what just happened in the Fake Bank Fraud Alert\./,
+    );
   });
 });
 

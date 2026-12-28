@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applyInterrupt,
+  autoDebriefActiveScam,
   createSession,
   flagActiveScam,
   getRoleplayHint,
@@ -10,6 +11,7 @@ import {
   presentNewsStory,
   rememberAssistant,
   rememberUser,
+  startCheckCallIntro,
   startScamDrill,
 } from "../src/conversation.js";
 import { createMockLlm, normalizeGeminiContents } from "../src/llm.js";
@@ -33,6 +35,11 @@ describe("planTurn", () => {
       topic: "schools",
     });
     assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
+    assert.deepEqual(planTurn(session, "check a call"), { type: "check_call" });
+    assert.deepEqual(planTurn(session, "someone just called me asking for gift cards"), {
+      type: "check_call",
+      userText: "someone just called me asking for gift cards",
+    });
 
     const humanFirst = planTurn(session, "what is the ask a human first rule");
     assert.equal(humanFirst.type, "speak");
@@ -63,6 +70,11 @@ describe("planTurn", () => {
     assert.deepEqual(planTurn(session, "next scenario"), { type: "start_drill" });
     assert.deepEqual(planTurn(session, "AI news"), { type: "news", next: false });
     assert.deepEqual(planTurn(session, "defense tip"), { type: "tip" });
+    assert.deepEqual(planTurn(session, "check a call"), { type: "check_call" });
+    assert.deepEqual(planTurn(session, "someone just called me asking for gift cards"), {
+      type: "check_call",
+      userText: "someone just called me asking for gift cards",
+    });
   });
 
   it("prioritizes PII over roleplay and every topic request without storing it", () => {
@@ -76,10 +88,11 @@ describe("planTurn", () => {
     }
   });
 
-  it("ends the call on goodbye with a concise recap of drills, news, and tips", () => {
+  it("ends the call on goodbye with a concise recap of drills, checks, news, and tips", () => {
     const session = createSession("CA1");
     session.drillsCompleted = 2;
     session.scamsFlagged = 2;
+    session.checksCount = 1;
     session.newsReadCount = 1;
     session.tipsSharedCount = 1;
     const plan = planTurn(session, "bye");
@@ -87,7 +100,7 @@ describe("planTurn", () => {
     if (plan.type === "speak") {
       assert.equal(plan.endCall, true);
       assert.equal(plan.storeInHistory, false);
-      assert.match(plan.text, /2 practice drills \(2 flagged\), 1 AI news story, and 1 defense tip/);
+      assert.match(plan.text, /2 practice drills \(2 flagged\), 1 scam check, 1 AI news story, and 1 defense tip/);
     }
   });
 });
@@ -134,6 +147,20 @@ describe("roleplay, debrief, news, and defense tips", () => {
     assert.equal(session.mode, "debrief");
     assert.equal(session.drillsCompleted, 2);
     assert.equal(session.scamsFlagged, 1);
+
+    // Silence auto-debrief transitions roleplay -> debrief and does not count as flagged.
+    startScamDrill(session, "tech-support");
+    const auto = autoDebriefActiveScam(session);
+    assert.match(auto ?? "", /^Coach Gia jumping in! Since you stayed quiet/);
+    assert.equal(session.mode, "debrief");
+    assert.equal(session.drillsCompleted, 3);
+    assert.equal(session.scamsFlagged, 1);
+
+    // Check-a-call intro sets mode to "check".
+    const intro = startCheckCallIntro(session);
+    assert.equal(session.mode, "check");
+    assert.match(intro, /gift cards/);
+    assert.match(buildSystemPrompt({ mode: "check" }), /real-call scam check mode/);
   });
 
   it("presents news stories in order and stops cleanly after the 2-week list", () => {
@@ -191,7 +218,7 @@ describe("roleplay, debrief, news, and defense tips", () => {
   it("formats signOff cleanly", () => {
     assert.match(signOff(), /Ask Gia: Spot the Scam!/);
     assert.match(
-      signOff({ drillsCompleted: 1, scamsFlagged: 1, newsCount: 0, tipsCount: 0 }),
+      signOff({ drillsCompleted: 1, scamsFlagged: 1, checksCount: 0, newsCount: 0, tipsCount: 0 }),
       /1 practice drill \(1 flagged\)/,
     );
   });

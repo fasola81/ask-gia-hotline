@@ -19,7 +19,7 @@ type RelayMsg = {
 };
 
 describe("ConversationRelay websocket", () => {
-  it("runs a full Spot the Scam drill with DTMF 1 start, in-character sparring, hint, flag debrief, and next scenario", async () => {
+  it("runs a full multi-voice Spot the Scam drill with DTMF 1/2/3, voice switching, and * wrap-up", async () => {
     const seenPrompts: string[] = [];
     const spyLlm: LlmClient = {
       async *streamReply(_history, _signal, systemPrompt) {
@@ -80,7 +80,7 @@ describe("ConversationRelay websocket", () => {
       assert.equal(voiceFlag.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
       assert.match(joinTokens(voiceFlag), /Freeze! Coach Gia here, nice catch on the Fake IT Helpdesk/);
 
-      const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "9" }]);
+      const bye = await collectMessagesUntilEnd(socket, [{ type: "dtmf", digit: "*" }]);
       assert.equal(bye.some((m) => m.type === "config"), false);
       assert.match(joinTokens(bye), /2 practice drills \(2 flagged\)/);
       assert.equal(bye.at(-1)?.type, "end");
@@ -90,7 +90,7 @@ describe("ConversationRelay websocket", () => {
     }
   });
 
-  it("supports lobby DTMF 2 (AI News), 3 (Defense Tip), 4 (SwiftLearn last), 0 (Help), and voice scenario selection", async () => {
+  it("supports lobby DTMF 2 (Defense Tips), 3 (Check a Call), 8 (AI News), 9 (SwiftLearn), 0 (Help), and direct voice scam check", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       news: createStaticNewsProvider(FALLBACK_NEWS_STORIES),
     });
@@ -98,28 +98,87 @@ describe("ConversationRelay websocket", () => {
     await onceOpen(socket);
 
     try {
-      const news1 = await collectTurn(socket, [
+      const tip = await collectTurn(socket, [
         { type: "setup", callSid: "CA_TEST_LOBBY" },
         { type: "dtmf", digit: "2" },
       ]);
-      assert.match(joinTokens(news1), /Parents Take a Closer Look at A-I Toys/);
-
-      const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
-      assert.match(joinTokens(news2), /South Carolina Lawmakers/);
-
-      const tip = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
       assert.match(joinTokens(tip), /^Quick defense tip:/);
 
-      const about = await collectTurn(socket, [{ type: "dtmf", digit: "4" }]);
+      const checkIntro = await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
+      assert.match(joinTokens(checkIntro), /gift cards or a texted security code/i);
+
+      const checkReply = await collectTurn(socket, [
+        {
+          type: "prompt",
+          voicePrompt: "someone called me asking for gift cards",
+          last: true,
+        },
+      ]);
+      assert.match(joinTokens(checkReply), /strongly like a scam/i);
+
+      const news1 = await collectTurn(socket, [{ type: "dtmf", digit: "8" }]);
+      assert.match(joinTokens(news1), /Parents Take a Closer Look at A-I Toys/);
+
+      const news2 = await collectTurn(socket, [{ type: "dtmf", digit: "8" }]);
+      assert.match(joinTokens(news2), /South Carolina Lawmakers/);
+
+      const about = await collectTurn(socket, [{ type: "dtmf", digit: "9" }]);
       assert.match(joinTokens(about), /49 free online courses/);
 
       const help = await collectTurn(socket, [{ type: "dtmf", digit: "0" }]);
-      assert.match(joinTokens(help), /Press 1 to start a Spot the Scam drill/);
+      assert.match(joinTokens(help), /Press 1 for a Spot the Scam drill, 2 for quick defense tips, 3 to check a call/);
 
       const voiceClone = await collectTurn(socket, [
         { type: "prompt", voicePrompt: "try the voice clone scam", last: true },
       ]);
+      assert.equal(voiceClone.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_SARAH);
       assert.match(joinTokens(voiceClone), /it is Alex/);
+    } finally {
+      socket.close();
+      await close();
+    }
+  });
+
+  it("auto-explains with Coach Gia if caller stays silent after a scenario, even after trailing DTMF interrupt", async () => {
+    const { port, close } = await startRelay(createMockLlm(), {
+      greetingDelayMs: 500,
+      roleplaySilenceMs: 40,
+      silenceNudgeMs: 500,
+      estimateSpeechMs: () => 0,
+    });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await onceOpen(socket);
+
+    try {
+      const opening = await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_AUTO" },
+        { type: "dtmf", digit: "1" },
+      ]);
+      assert.equal(opening.find((m) => m.type === "config")?.language?.voice, ACTOR_VOICE_MARK);
+
+      // Simulate Twilio's trailing interrupt right after DTMF 1 — must NOT cancel the silence timer!
+      socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "" }));
+
+      const autoDebrief = await new Promise<RelayMsg[]>((resolve, reject) => {
+        const msgs: RelayMsg[] = [];
+        const timer = setTimeout(() => reject(new Error("timed out waiting for auto-debrief")), 1500);
+        const onMessage = (raw: WebSocket.RawData) => {
+          const msg = JSON.parse(raw.toString()) as RelayMsg;
+          msgs.push(msg);
+          if (msg.type === "text" && msg.last) {
+            clearTimeout(timer);
+            socket.off("message", onMessage);
+            resolve(msgs);
+          }
+        };
+        socket.on("message", onMessage);
+      });
+
+      assert.equal(autoDebrief.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
+      assert.match(
+        joinTokens(autoDebrief),
+        /^Coach Gia jumping in! Since you stayed quiet, here is what just happened in the Fake Bank Fraud Alert\./,
+      );
     } finally {
       socket.close();
       await close();
@@ -139,26 +198,28 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    await collectTurn(socket, [
-      { type: "setup", callSid: "CA_TEST_PII" },
-      { type: "dtmf", digit: "1" },
-    ]);
+    try {
+      await collectTurn(socket, [
+        { type: "setup", callSid: "CA_TEST_PII" },
+        { type: "dtmf", digit: "1" },
+      ]);
 
-    const piiReplies = await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "my card is 4111 1111 1111 1111", last: true },
-    ]);
-    assert.equal(piiReplies.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
-    assert.match(joinTokens(piiReplies), /safety timeout/i);
-    assert.equal(seenHistories.length, 0);
+      const piiReplies = await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "my card is 4111 1111 1111 1111", last: true },
+      ]);
+      assert.equal(piiReplies.find((m) => m.type === "config")?.language?.voice, COACH_VOICE);
+      assert.match(joinTokens(piiReplies), /safety timeout/i);
+      assert.equal(seenHistories.length, 0);
 
-    await collectTurn(socket, [
-      { type: "prompt", voicePrompt: "why are you rushing me", last: true },
-    ]);
-    assert.equal(seenHistories.length, 1);
-    assert.equal(JSON.stringify(seenHistories[0]).includes("4111"), false);
-
-    socket.close();
-    await close();
+      await collectTurn(socket, [
+        { type: "prompt", voicePrompt: "why are you rushing me", last: true },
+      ]);
+      assert.equal(seenHistories.length, 1);
+      assert.equal(JSON.stringify(seenHistories[0]).includes("4111"), false);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
   it("saves only utteranceUntilInterrupt into history and passes barge-in context to the LLM", async () => {
@@ -232,19 +293,21 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const replies = await collectTurn(socket, [{ type: "setup", callSid: "CA_TEST_GREET" }]);
-    assert.equal(replies.length >= 2, true, "expected greeting split into sentence chunks");
-    const greeting = joinTokens(replies);
+    try {
+      const replies = await collectTurn(socket, [{ type: "setup", callSid: "CA_TEST_GREET" }]);
+      assert.equal(replies.length >= 2, true, "expected greeting split into sentence chunks");
+      const greeting = joinTokens(replies);
 
-    assert.match(greeting, /^Hello there, I am Gia, an A-I safety trainer/);
-    assert.match(greeting, /another A-I voice will call in as a fictional scammer/);
-    assert.match(greeting, /3 for a defense tip\.$/);
-
-    socket.close();
-    await close();
+      assert.match(greeting, /^Hello there, I am Gia, an A-I safety trainer/);
+      assert.match(greeting, /2 for quick defense tips, or 3 to ask me if a real call you got was a scam/);
+      assert.match(greeting, /press 8 for A-I news, 9 to learn about SwiftLearn dot A-I/);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
-  it("sends at most one calm silence nudge and cancels on partial caller speech", async () => {
+  it("sends at most one calm silence nudge in lobby and cancels on partial caller speech", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 5,
       silenceNudgeMs: 40,
@@ -253,37 +316,39 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const turns: string[] = [];
-    let current = "";
-    const nudge = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("timed out waiting for nudge")), 1500);
-      socket.on("message", (raw) => {
-        const msg = JSON.parse(raw.toString()) as RelayMsg;
-        if (msg.type === "text") {
-          current += msg.token ?? "";
-          if (msg.last) {
-            turns.push(current);
-            current = "";
-            if (turns.length === 2) {
-              clearTimeout(timer);
-              resolve(turns[1] ?? "");
+    try {
+      const turns: string[] = [];
+      let current = "";
+      const nudge = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("timed out waiting for nudge")), 1500);
+        socket.on("message", (raw) => {
+          const msg = JSON.parse(raw.toString()) as RelayMsg;
+          if (msg.type === "text") {
+            current += msg.token ?? "";
+            if (msg.last) {
+              turns.push(current);
+              current = "";
+              if (turns.length === 2) {
+                clearTimeout(timer);
+                resolve(turns[1] ?? "");
+              }
             }
           }
-        }
+        });
+        socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
       });
-      socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_NUDGE" }));
-    });
 
-    assert.match(nudge, /Spot the Scam/i);
-    await wait(100);
-    assert.equal(turns.length, 2);
+      assert.match(nudge, /press 1 for a Spot the Scam drill, 2 for a defense tip, 3 to check a suspicious call, 8 for A-I news/i);
+      await wait(100);
+      assert.equal(turns.length, 2);
 
-    socket.send(JSON.stringify({ type: "prompt", voicePrompt: "start", last: false }));
-    await wait(80);
-    assert.equal(turns.length, 2);
-
-    socket.close();
-    await close();
+      socket.send(JSON.stringify({ type: "prompt", voicePrompt: "start", last: false }));
+      await wait(80);
+      assert.equal(turns.length, 2);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
   it("wraps up gracefully when maxCallDurationMs fires", async () => {
@@ -295,14 +360,16 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const msgs = await collectMessagesUntilEnd(socket, [
-      { type: "setup", callSid: "CA_TEST_MAX" },
-    ]);
-    assert.match(joinTokens(msgs), /six-minute hotline timer/i);
-    assert.match(msgs.at(-1)?.handoffData ?? "", /max-call-duration/);
-
-    socket.close();
-    await close();
+    try {
+      const msgs = await collectMessagesUntilEnd(socket, [
+        { type: "setup", callSid: "CA_TEST_MAX" },
+      ]);
+      assert.match(joinTokens(msgs), /six-minute hotline timer/i);
+      assert.match(msgs.at(-1)?.handoffData ?? "", /max-call-duration/);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 
   it("drops stale in-flight news responses after an interrupt", async () => {
@@ -321,24 +388,26 @@ describe("ConversationRelay websocket", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await onceOpen(socket);
 
-    const received: RelayMsg[] = [];
-    socket.on("message", (raw) => {
-      received.push(JSON.parse(raw.toString()) as RelayMsg);
-    });
+    try {
+      const received: RelayMsg[] = [];
+      socket.on("message", (raw) => {
+        received.push(JSON.parse(raw.toString()) as RelayMsg);
+      });
 
-    socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_STALE" }));
-    socket.send(JSON.stringify({ type: "dtmf", digit: "2" }));
-    await wait(15);
-    assert.equal(calls >= 1, true);
-    socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "" }));
-    await wait(15);
-    trigger.release();
-    await wait(30);
+      socket.send(JSON.stringify({ type: "setup", callSid: "CA_TEST_STALE" }));
+      socket.send(JSON.stringify({ type: "dtmf", digit: "8" }));
+      await wait(15);
+      assert.equal(calls >= 1, true);
+      socket.send(JSON.stringify({ type: "interrupt", utteranceUntilInterrupt: "" }));
+      await wait(15);
+      trigger.release();
+      await wait(30);
 
-    assert.equal(received.length, 0);
-
-    socket.close();
-    await close();
+      assert.equal(received.length, 0);
+    } finally {
+      socket.close();
+      await close();
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import type { WebSocket } from "ws";
 import {
   applyInterrupt,
+  autoDebriefActiveScam,
   createSession,
   flagActiveScam,
   getRoleplayHint,
@@ -10,6 +11,7 @@ import {
   rememberAssistant,
   rememberEducationalTurn,
   rememberUser,
+  startCheckCallIntro,
   startScamDrill,
   type SessionState,
 } from "./conversation.js";
@@ -21,7 +23,6 @@ import {
   HELP_SPOKEN,
   MAX_CALL_WRAP_UP_PREFIX,
   ROLEPLAY_HELP_SPOKEN,
-  ROLEPLAY_SILENCE_NUDGE,
   SILENCE_NUDGE_1,
   signOff,
   WELCOME_GREETING,
@@ -38,6 +39,7 @@ type RelaySocket = WebSocket & { callSid?: string };
 export type RelayOptions = {
   greetingDelayMs?: number;
   silenceNudgeMs?: number;
+  roleplaySilenceMs?: number;
   maxCallDurationMs?: number;
   estimateSpeechMs?: (text: string) => number;
   news?: NewsProvider;
@@ -49,7 +51,9 @@ const DEFAULT_COACH_VOICE = "cgSgspJ2msm6clMCkdW9-flash_v2_5-0.95_0.75_0.75";
 const DEFAULT_TTS_PROVIDER = "ElevenLabs";
 const DEFAULT_GREETING_DELAY_MS = 700;
 const DEFAULT_SILENCE_NUDGE_MS = 20_000;
+const DEFAULT_ROLEPLAY_SILENCE_MS = 8_000;
 const DEFAULT_MAX_CALL_DURATION_MS = 360_000;
+const DTMF_INTERRUPT_GRACE_MS = 350;
 
 const sessions = new Map<string, SessionState>();
 const aborters = new Map<string, AbortController>();
@@ -73,14 +77,21 @@ function defaultEstimateSpeechMs(text: string): number {
   return Math.min(60_000, Math.max(3_500, Math.round(words * 520) + 2_500));
 }
 
+function defaultEstimateRoleplaySpeechMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(30_000, Math.max(2_500, Math.round(words * 390) + 1_500));
+}
+
 export function getSessionCount(): number {
   return sessions.size;
 }
 
 export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayOptions = {}): void {
+  const hasCustomEstimator = Boolean(options.estimateSpeechMs);
   const resolved: Required<RelayOptions> = {
     greetingDelayMs: options.greetingDelayMs ?? DEFAULT_GREETING_DELAY_MS,
     silenceNudgeMs: options.silenceNudgeMs ?? DEFAULT_SILENCE_NUDGE_MS,
+    roleplaySilenceMs: options.roleplaySilenceMs ?? DEFAULT_ROLEPLAY_SILENCE_MS,
     maxCallDurationMs: options.maxCallDurationMs ?? DEFAULT_MAX_CALL_DURATION_MS,
     estimateSpeechMs: options.estimateSpeechMs ?? defaultEstimateSpeechMs,
     news: options.news ?? createStaticNewsProvider(),
@@ -89,14 +100,16 @@ export function attachRelay(socket: RelaySocket, llm: LlmClient, options: RelayO
   };
 
   socket.on("message", (raw) => {
-    void handleMessage(socket, llm, resolved, raw.toString()).catch((error: unknown) => {
-      logSafe("relay message failed", error);
-      const session = socket.callSid ? sessions.get(socket.callSid) : undefined;
-      if (session) {
-        ensureVoice(socket, session, resolved.coachVoice, resolved.ttsProvider);
-      }
-      speak(socket, "Oops, my wires tangled. Try asking that one more time.", true);
-    });
+    void handleMessage(socket, llm, resolved, hasCustomEstimator, raw.toString()).catch(
+      (error: unknown) => {
+        logSafe("relay message failed", error);
+        const session = socket.callSid ? sessions.get(socket.callSid) : undefined;
+        if (session) {
+          ensureVoice(socket, session, resolved.coachVoice, resolved.ttsProvider);
+        }
+        speak(socket, "Oops, my wires tangled. Try asking that one more time.", true);
+      },
+    );
   });
 
   socket.on("close", () => {
@@ -110,6 +123,7 @@ async function handleMessage(
   socket: RelaySocket,
   llm: LlmClient,
   opts: Required<RelayOptions>,
+  hasCustomEstimator: boolean,
   raw: string,
 ): Promise<void> {
   let message: Record<string, unknown>;
@@ -134,8 +148,8 @@ async function handleMessage(
     console.log("relay setup");
     // Proactively warm the news cache before the caller finishes hearing the greeting.
     void opts.news.getStories().catch(() => {});
-    startMaxCallTimer(socket, session, opts);
-    scheduleWelcomeGreeting(socket, session, opts);
+    startMaxCallTimer(socket, session, opts, hasCustomEstimator);
+    scheduleWelcomeGreeting(socket, session, opts, hasCustomEstimator);
     return;
   }
 
@@ -149,6 +163,16 @@ async function handleMessage(
   }
 
   if (type === "interrupt") {
+    if (
+      !session.newsFetchInFlight &&
+      session.lastDtmfAtMs > 0 &&
+      Date.now() - session.lastDtmfAtMs < DTMF_INTERRUPT_GRACE_MS
+    ) {
+      session.lastDtmfAtMs = 0;
+      console.log("relay interrupt ignored-after-dtmf");
+      return;
+    }
+    session.lastDtmfAtMs = 0;
     console.log("relay interrupt");
     nextTurnSeq(callSid);
     clearGreetingTimer(callSid);
@@ -161,12 +185,14 @@ async function handleMessage(
 
   if (type === "dtmf") {
     const seq = nextTurnSeq(callSid);
+    session.lastDtmfAtMs = Date.now();
     clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
     const digit = String(message.digit ?? "");
     console.log(`relay dtmf digit=${/^[0-9#*]$/.test(digit) ? digit : "other"} mode=${session.mode}`);
-    if (digit === "9") {
+
+    if (digit === "*" || digit === "#") {
       abortTurn(callSid);
       ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
       speak(socket, signOff(currentSummary(session)), true);
@@ -179,12 +205,12 @@ async function handleMessage(
         const spoken = flagActiveScam(session);
         ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
         speak(socket, spoken, true);
-        scheduleSilenceNudge(socket, session, spoken, opts);
+        scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       } else {
         const { scenario, spoken } = startScamDrill(session);
         ensureVoice(socket, session, scenario.voice, opts.ttsProvider);
         speak(socket, spoken, true);
-        scheduleSilenceNudge(socket, session, spoken, opts);
+        scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       }
       return;
     }
@@ -194,17 +220,13 @@ async function handleMessage(
         const hint = getRoleplayHint(session);
         ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
         speak(socket, hint, true);
-        scheduleSilenceNudge(socket, session, hint, opts);
-        return;
+        scheduleSilenceNudge(socket, session, hint, opts, hasCustomEstimator);
+      } else {
+        const { spoken } = presentDefenseTip(session);
+        ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
+        speak(socket, spoken, true);
+        scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       }
-      const stories = await opts.news.getStories();
-      if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
-        return;
-      }
-      const spoken = presentNewsStory(session, stories, session.mode === "news");
-      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
-      speak(socket, spoken, true);
-      scheduleSilenceNudge(socket, session, spoken, opts);
       return;
     }
     if (digit === "3") {
@@ -213,32 +235,53 @@ async function handleMessage(
         const { scenario, spoken } = startScamDrill(session);
         ensureVoice(socket, session, scenario.voice, opts.ttsProvider);
         speak(socket, spoken, true);
-        scheduleSilenceNudge(socket, session, spoken, opts);
+        scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       } else {
-        const { spoken } = presentDefenseTip(session);
+        const spoken = startCheckCallIntro(session);
         ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
         speak(socket, spoken, true);
-        scheduleSilenceNudge(socket, session, spoken, opts);
+        scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
       }
       return;
     }
-    if (digit === "4") {
+    if (digit === "8") {
+      abortTurn(callSid);
+      session.newsFetchInFlight = true;
+      let stories;
+      try {
+        stories = await opts.news.getStories();
+      } finally {
+        if (sessions.get(callSid) === session) {
+          session.newsFetchInFlight = false;
+        }
+      }
+      if (!isCurrentTurn(callSid, seq) || sessions.get(callSid) !== session) {
+        return;
+      }
+      const spoken = presentNewsStory(session, stories, session.mode === "news");
+      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
+      return;
+    }
+    if (digit === "9") {
       abortTurn(callSid);
       rememberEducationalTurn(session, "Tell me about SwiftLearn.ai.", ABOUT_SWIFTLEARN_SPOKEN);
       ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
       speak(socket, ABOUT_SWIFTLEARN_SPOKEN, true);
-      scheduleSilenceNudge(socket, session, ABOUT_SWIFTLEARN_SPOKEN, opts);
+      scheduleSilenceNudge(socket, session, ABOUT_SWIFTLEARN_SPOKEN, opts, hasCustomEstimator);
       return;
     }
     abortTurn(callSid);
     const help = session.mode === "roleplay" ? ROLEPLAY_HELP_SPOKEN : HELP_SPOKEN;
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, help, true);
-    scheduleSilenceNudge(socket, session, help, opts);
+    scheduleSilenceNudge(socket, session, help, opts, hasCustomEstimator);
     return;
   }
 
   if (type === "prompt") {
+    session.lastDtmfAtMs = 0;
     clearGreetingTimer(callSid);
     clearSilenceTimer(callSid);
     session.silenceNudges = 0;
@@ -247,7 +290,7 @@ async function handleMessage(
       return;
     }
     const voicePrompt = String(message.voicePrompt ?? "");
-    await handlePrompt(socket, llm, opts, session, voicePrompt);
+    await handlePrompt(socket, llm, opts, hasCustomEstimator, session, voicePrompt);
     return;
   }
 
@@ -265,6 +308,7 @@ async function handlePrompt(
   socket: RelaySocket,
   llm: LlmClient,
   opts: Required<RelayOptions>,
+  hasCustomEstimator: boolean,
   session: SessionState,
   voicePrompt: string,
 ): Promise<void> {
@@ -278,7 +322,7 @@ async function handlePrompt(
     const { scenario, spoken } = startScamDrill(session, plan.scenarioId);
     ensureVoice(socket, session, scenario.voice, opts.ttsProvider);
     speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
+    scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
     return;
   }
 
@@ -286,7 +330,7 @@ async function handlePrompt(
     const spoken = flagActiveScam(session);
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
+    scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
     return;
   }
 
@@ -294,7 +338,25 @@ async function handlePrompt(
     const hint = getRoleplayHint(session);
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, hint, true);
-    scheduleSilenceNudge(socket, session, hint, opts);
+    scheduleSilenceNudge(socket, session, hint, opts, hasCustomEstimator);
+    return;
+  }
+
+  if (plan.type === "check_call") {
+    if (!plan.userText) {
+      const spoken = startCheckCallIntro(session);
+      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
+      speak(socket, spoken, true);
+      scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
+      return;
+    }
+    session.mode = "check";
+    session.checksCount += 1;
+    session.activeScenario = null;
+    session.activeNewsStory = null;
+    session.activeTip = null;
+    session.roleplayTurns = 0;
+    await streamLlmTurn(socket, llm, opts, hasCustomEstimator, session, mySeq, plan.userText);
     return;
   }
 
@@ -306,7 +368,7 @@ async function handlePrompt(
     const spoken = presentNewsStory(session, stories, { advance: plan.next, topic: plan.topic });
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
+    scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
     return;
   }
 
@@ -314,7 +376,7 @@ async function handlePrompt(
     const { spoken } = presentDefenseTip(session);
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, spoken, true);
-    scheduleSilenceNudge(socket, session, spoken, opts);
+    scheduleSilenceNudge(socket, session, spoken, opts, hasCustomEstimator);
     return;
   }
 
@@ -333,18 +395,33 @@ async function handlePrompt(
     if (plan.endCall) {
       endSession(socket, session.callSid, "caller-goodbye");
     } else {
-      scheduleSilenceNudge(socket, session, plan.text, opts);
+      scheduleSilenceNudge(socket, session, plan.text, opts, hasCustomEstimator);
     }
     return;
   }
 
+  if (session.mode === "check" && session.checksCount === 0) {
+    session.checksCount = 1;
+  }
+  await streamLlmTurn(socket, llm, opts, hasCustomEstimator, session, mySeq, plan.userText);
+}
+
+async function streamLlmTurn(
+  socket: RelaySocket,
+  llm: LlmClient,
+  opts: Required<RelayOptions>,
+  hasCustomEstimator: boolean,
+  session: SessionState,
+  mySeq: number,
+  userText: string,
+): Promise<void> {
   const targetVoice =
     session.mode === "roleplay" && session.activeScenario && session.roleplayTurns < 3
       ? session.activeScenario.voice
       : opts.coachVoice;
   ensureVoice(socket, session, targetVoice, opts.ttsProvider);
 
-  rememberUser(session, plan.userText);
+  rememberUser(session, userText);
   const controller = new AbortController();
   aborters.set(session.callSid, controller);
   session.speaking = true;
@@ -428,7 +505,7 @@ async function handlePrompt(
     );
     speak(socket, fallback, true);
     session.speaking = false;
-    scheduleSilenceNudge(socket, session, fallback, opts);
+    scheduleSilenceNudge(socket, session, fallback, opts, hasCustomEstimator);
     return;
   }
 
@@ -437,13 +514,14 @@ async function handlePrompt(
   console.log(`relay llm firstTokenMs=${firstTokenMs ?? totalMs} totalMs=${totalMs} mode=${session.mode}`);
   sendText(socket, "", true);
   session.speaking = false;
-  scheduleSilenceNudge(socket, session, trimmed, opts);
+  scheduleSilenceNudge(socket, session, trimmed, opts, hasCustomEstimator);
 }
 
 function currentSummary(session: SessionState) {
   return {
     drillsCompleted: session.drillsCompleted,
     scamsFlagged: session.scamsFlagged,
+    checksCount: session.checksCount,
     newsCount: session.newsReadCount,
     tipsCount: session.tipsSharedCount,
   };
@@ -453,6 +531,7 @@ function startMaxCallTimer(
   socket: RelaySocket,
   session: SessionState,
   opts: Required<RelayOptions>,
+  _hasCustomEstimator: boolean,
 ): void {
   if (maxCallTimers.has(session.callSid)) {
     return;
@@ -476,6 +555,7 @@ function scheduleWelcomeGreeting(
   socket: RelaySocket,
   session: SessionState,
   opts: Required<RelayOptions>,
+  hasCustomEstimator: boolean,
 ): void {
   clearGreetingTimer(session.callSid);
   const timer = setTimeout(() => {
@@ -489,7 +569,7 @@ function scheduleWelcomeGreeting(
     session.lastAssistantFull = WELCOME_GREETING;
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
     speak(socket, WELCOME_GREETING, true);
-    scheduleSilenceNudge(socket, session, WELCOME_GREETING, opts);
+    scheduleSilenceNudge(socket, session, WELCOME_GREETING, opts, hasCustomEstimator);
   }, opts.greetingDelayMs);
   greetingTimers.set(session.callSid, timer);
 }
@@ -499,13 +579,44 @@ function scheduleSilenceNudge(
   session: SessionState,
   lastSpokenText: string,
   opts: Required<RelayOptions>,
-  baseGraceMs?: number,
+  hasCustomEstimator: boolean,
 ): void {
   clearSilenceTimer(session.callSid);
-  if (session.silenceNudges >= 1 || socket.readyState !== socket.OPEN) {
+  if (socket.readyState !== socket.OPEN) {
     return;
   }
-  const delay = (baseGraceMs ?? opts.estimateSpeechMs(lastSpokenText)) + opts.silenceNudgeMs;
+
+  if (session.mode === "roleplay" && session.activeScenario) {
+    const speechMs = hasCustomEstimator
+      ? opts.estimateSpeechMs(lastSpokenText)
+      : defaultEstimateRoleplaySpeechMs(lastSpokenText);
+    const delay = speechMs + opts.roleplaySilenceMs;
+    const timer = setTimeout(() => {
+      silenceTimers.delete(session.callSid);
+      if (socket.readyState !== socket.OPEN || session.speaking) {
+        return;
+      }
+      if (sessions.get(session.callSid) !== session) {
+        return;
+      }
+      const breakdown = autoDebriefActiveScam(session);
+      if (!breakdown) {
+        return;
+      }
+      console.log("relay roleplay silence-auto-debrief");
+      ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
+      speak(socket, breakdown, true);
+      session.silenceNudges = 0;
+      scheduleSilenceNudge(socket, session, breakdown, opts, hasCustomEstimator);
+    }, delay);
+    silenceTimers.set(session.callSid, timer);
+    return;
+  }
+
+  if (session.silenceNudges >= 1) {
+    return;
+  }
+  const delay = opts.estimateSpeechMs(lastSpokenText) + opts.silenceNudgeMs;
   const timer = setTimeout(() => {
     silenceTimers.delete(session.callSid);
     if (socket.readyState !== socket.OPEN || session.speaking) {
@@ -515,9 +626,8 @@ function scheduleSilenceNudge(
       return;
     }
     session.silenceNudges += 1;
-    const nudge = session.mode === "roleplay" ? ROLEPLAY_SILENCE_NUDGE : SILENCE_NUDGE_1;
     ensureVoice(socket, session, opts.coachVoice, opts.ttsProvider);
-    speak(socket, nudge, true);
+    speak(socket, SILENCE_NUDGE_1, true);
   }, delay);
   silenceTimers.set(session.callSid, timer);
 }

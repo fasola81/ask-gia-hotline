@@ -12,10 +12,10 @@ const UNSAFE_SPOKEN =
   "That sounds really important, and I'm just an AI educational guide. Please reach out to a trusted grown-up, family member, or real-world support right away.";
 
 const OFFTOPIC_SPOKEN =
-  "Coach Gia here! This hotline focuses on Spot the Scam practice drills, live AI news, and phone-scam defense tips. Press 1 to start a drill, 2 for live AI news, or 3 for a defense tip.";
+  "Coach Gia here! Press 1 for a Spot the Scam drill, 2 for quick defense tips, 3 to check a call you received, 8 for live AI news, or 9 to learn about SwiftLearn dot A I.";
 
 const EMPTY_SPOKEN =
-  "I didn't quite catch that! Say start a drill or press 1 to try Spot the Scam, press 2 for live AI news, or press 3 for a defense tip.";
+  "I didn't quite catch that! Press 1 for a Spot the Scam drill, 2 for defense tips, 3 to check a suspicious call, 8 for live AI news, or 9 for SwiftLearn dot A I.";
 
 const GOODBYE_SPOKEN_PREFIX = "Thanks for calling Ask Gia.";
 

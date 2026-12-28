@@ -6,13 +6,18 @@ export type LlmClient = {
 };
 
 const SAFETY_FALLBACK =
-  "Coach Gia here, let's keep our practice drill friendly and safe! Press 1 for Spot the Scam, 2 for live AI news, or 3 for a defense tip.";
+  "Coach Gia here, let's keep our practice drill friendly and safe! Press 1 for Spot the Scam, 2 for defense tips, 3 to check a call, or 8 for live AI news.";
 
 const DEFAULT_LLM_TIMEOUT_MS = 10_000;
 
 const BLOCK_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"]);
 
 const MOCK_RULES: Array<{ test: RegExp; reply: string }> = [
+  {
+    test: /someone called.*gift card|asked for gift cards|was that a scam|is (?:it|that) a scam/i,
+    reply:
+      "That sounds strongly like a scam! No real utility, bank, or relative asks for gift cards or urgent payment over the phone. Do not buy or send anything, hang up, and verify using an official number or trusted person.",
+  },
   {
     test: /safe word|prove who you are|secret word/i,
     reply:

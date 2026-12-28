@@ -24,7 +24,10 @@ describe("ConversationRelay TwiML", () => {
     assert.match(xml, /interruptSensitivity="low"/);
     assert.match(xml, /echoPromptFiltering="false"/);
     assert.equal(xml.includes("ignoreBackchannel"), false);
-    assert.match(xml, /hints="[^"]*Spot the Scam[^"]*voice clone[^"]*safe word[^"]*AI news[^"]*defense tip[^"]*goodbye"/);
+    assert.match(
+      xml,
+      /hints="[^"]*Spot the Scam[^"]*voice clone[^"]*safe word[^"]*check a call[^"]*gift cards[^"]*AI news[^"]*defense tip[^"]*goodbye"/,
+    );
     assert.match(xml, /action="https:\/\/gia\.example\.com\/voice\/complete"/);
     assert.equal(websocketUrl(config.publicBaseUrl), "wss://gia.example.com/ws");
   });
