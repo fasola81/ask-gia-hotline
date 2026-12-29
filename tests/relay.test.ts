@@ -420,6 +420,106 @@ describe("ConversationRelay websocket", () => {
     }
   });
 
+  it("counts a multi-utterance scam check once, separates checks across modes, and omits checks when zero", async () => {
+    const fastLlm: LlmClient = {
+      async *streamReply() {
+        yield "That sounds likely to be a scam. Hang up and verify independently.";
+      },
+    };
+
+    // 1. Press 3, then story split into 3 utterances -> "1 scam check".
+    {
+      const { port, close } = await startRelay(fastLlm);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      await onceOpen(socket);
+      try {
+        await collectTurn(socket, [
+          { type: "setup", callSid: "CA_CHECK_SPLIT" },
+          { type: "dtmf", digit: "3" },
+        ]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "I got a call saying I won a lottery", last: true }]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "they asked me to pay taxes upfront", last: true }]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "using prepaid gift cards", last: true }]);
+        const bye = await collectMessagesUntilEnd(socket, [
+          { type: "prompt", voicePrompt: "goodbye", last: true },
+        ]);
+        assert.match(joinTokens(bye), /\b1 scam check\b/);
+        assert.equal(/\b[23] scam checks\b/.test(joinTokens(bye)), false);
+      } finally {
+        socket.close();
+        await close();
+      }
+    }
+
+    // 2. Direct story from lobby followed by 2 follow-ups -> "1 scam check".
+    {
+      const { port, close } = await startRelay(fastLlm);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      await onceOpen(socket);
+      try {
+        await collectTurn(socket, [
+          { type: "setup", callSid: "CA_CHECK_DIRECT" },
+          { type: "prompt", voicePrompt: "I got a weird call saying I won a lottery", last: true },
+        ]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "they wanted my bank details to release the prize", last: true }]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "and told me not to tell anyone", last: true }]);
+        const bye = await collectMessagesUntilEnd(socket, [
+          { type: "prompt", voicePrompt: "goodbye", last: true },
+        ]);
+        assert.match(joinTokens(bye), /\b1 scam check\b/);
+        assert.equal(/\b[23] scam checks\b/.test(joinTokens(bye)), false);
+      } finally {
+        socket.close();
+        await close();
+      }
+    }
+
+    // 3. Two separate checks with a defense tip in between -> "2 scam checks".
+    {
+      const { port, close } = await startRelay(fastLlm);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      await onceOpen(socket);
+      try {
+        await collectTurn(socket, [
+          { type: "setup", callSid: "CA_CHECK_TWO" },
+          { type: "dtmf", digit: "3" },
+        ]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "someone asked me for a security code", last: true }]);
+        await collectTurn(socket, [{ type: "dtmf", digit: "2" }]);
+        await collectTurn(socket, [{ type: "dtmf", digit: "3" }]);
+        await collectTurn(socket, [{ type: "prompt", voicePrompt: "another caller asked for gift cards", last: true }]);
+        const bye = await collectMessagesUntilEnd(socket, [
+          { type: "prompt", voicePrompt: "goodbye", last: true },
+        ]);
+        assert.match(joinTokens(bye), /\b2 scam checks\b/);
+      } finally {
+        socket.close();
+        await close();
+      }
+    }
+
+    // 4. Session with no checks -> recap does not mention checks.
+    {
+      const { port, close } = await startRelay(fastLlm);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      await onceOpen(socket);
+      try {
+        await collectTurn(socket, [
+          { type: "setup", callSid: "CA_CHECK_NONE" },
+          { type: "dtmf", digit: "2" },
+        ]);
+        const bye = await collectMessagesUntilEnd(socket, [
+          { type: "prompt", voicePrompt: "goodbye", last: true },
+        ]);
+        assert.equal(/scam check/i.test(joinTokens(bye)), false);
+        assert.match(joinTokens(bye), /\b1 tip\b/);
+      } finally {
+        socket.close();
+        await close();
+      }
+    }
+  });
+
   it("wraps up gracefully when maxCallDurationMs fires", async () => {
     const { port, close } = await startRelay(createMockLlm(), {
       greetingDelayMs: 500,

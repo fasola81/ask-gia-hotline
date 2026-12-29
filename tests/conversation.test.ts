@@ -277,7 +277,31 @@ describe("roleplay, debrief, check-a-call, and defense tips", () => {
 
     const intro = startCheckCallIntro(session);
     assert.equal(session.mode, "check");
+    assert.equal(session.currentCheckCounted, false);
     assert.match(intro, /skipping real names or numbers/);
+
+    // Leaving check mode via drill, tip, or news must reset currentCheckCounted.
+    session.currentCheckCounted = true;
+    startScamDrill(session, "bank-otp");
+    assert.equal(session.currentCheckCounted, false);
+
+    session.currentCheckCounted = true;
+    flagActiveScam(session);
+    assert.equal(session.currentCheckCounted, false);
+
+    session.currentCheckCounted = true;
+    startScamDrill(session, "tech-support");
+    autoDebriefActiveScam(session);
+    assert.equal(session.currentCheckCounted, false);
+
+    session.currentCheckCounted = true;
+    presentDefenseTip(session);
+    assert.equal(session.currentCheckCounted, false);
+
+    session.currentCheckCounted = true;
+    presentNewsStory(session, FALLBACK_NEWS_STORIES, false);
+    assert.equal(session.currentCheckCounted, false);
+
     const checkPrompt = buildSystemPrompt({ mode: "check" });
     assert.match(checkPrompt, /Real-call scam check mode/);
     assert.match(checkPrompt, /likely a scam/);

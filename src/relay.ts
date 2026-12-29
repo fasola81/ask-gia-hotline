@@ -349,7 +349,7 @@ async function handlePrompt(
       return;
     }
     session.mode = "check";
-    session.checksCount += 1;
+    session.currentCheckCounted = false;
     session.activeScenario = null;
     session.activeNewsStory = null;
     session.activeTip = null;
@@ -398,9 +398,6 @@ async function handlePrompt(
     return;
   }
 
-  if (session.mode === "check") {
-    session.checksCount += 1;
-  }
   await streamLlmTurn(socket, llm, opts, hasCustomEstimator, session, mySeq, plan.userText);
 }
 
@@ -413,6 +410,10 @@ async function streamLlmTurn(
   mySeq: number,
   userText: string,
 ): Promise<void> {
+  if (session.mode === "check" && !session.currentCheckCounted) {
+    session.checksCount += 1;
+    session.currentCheckCounted = true;
+  }
   const targetVoice =
     session.mode === "roleplay" && session.activeScenario && session.roleplayTurns < 3
       ? session.activeScenario.voice

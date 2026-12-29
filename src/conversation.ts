@@ -44,6 +44,7 @@ export type SessionState = {
   drillsCompleted: number;
   scamsFlagged: number;
   checksCount: number;
+  currentCheckCounted: boolean;
   roleplayTurns: number;
   newsIndex: number;
   seenNewsKeys: Set<string>;
@@ -111,7 +112,7 @@ const CHECK_CALL_EXIT_FROM_ROLEPLAY =
 const CHECK_CALL_INTRO_REQUEST =
   /\b(?:check a(?: real| suspicious)? call|ask about a(?: scam)? call|unsure about a call|evaluate a call|scam check|was it a scam|check a call i got)\b|^\s*check(?:\s+(?:a\s+)?call)?\s*[.?!]*$/i;
 const CHECK_CALL_STORY_REQUEST =
-  /\b(?:someone (?:just )?called|somebody (?:just )?called|i got a call|i received a call|a caller (?:just )?asked|they asked (?:me )?for (?:gift cards?|a code|money|wire|bitcoin|crypto)|is it a scam if|was that a scam|could that be a scam|sounds? like a scam)\b/i;
+  /\b(?:someone (?:just )?called|somebody (?:just )?called|i got a (?:suspicious |weird |strange )?call|i received a call|a caller (?:just )?asked|they asked (?:me )?for (?:gift cards?|a code|money|wire|bitcoin|crypto)|is it a scam if|was that a scam|could that be a scam|sounds? like a scam)\b/i;
 
 const FOLLOWUP_REQUEST =
   /\b(?:hear more about this|more about this|tell me more|more about that|more details|explain that|give me an example|read more)\b/i;
@@ -133,6 +134,7 @@ export function createSession(callSid: string, initialVoice = ""): SessionState 
     drillsCompleted: 0,
     scamsFlagged: 0,
     checksCount: 0,
+    currentCheckCounted: false,
     roleplayTurns: 0,
     newsIndex: 0,
     seenNewsKeys: new Set<string>(),
@@ -364,6 +366,7 @@ export function startScamDrill(
   session.activeScenario = scenario;
   session.drillCount += 1;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.activeNewsStory = null;
   session.activeTip = null;
   session.lastInterruptedUtterance = "";
@@ -378,6 +381,7 @@ export function startScamDrill(
 
 export function startCheckCallIntro(session: SessionState): string {
   session.mode = "check";
+  session.currentCheckCounted = false;
   session.activeScenario = null;
   session.activeNewsStory = null;
   session.activeTip = null;
@@ -400,6 +404,7 @@ export function flagActiveScam(session: SessionState): string {
   session.drillsCompleted += 1;
   session.scamsFlagged += 1;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.lastInterruptedUtterance = "";
 
   const spoken = formatScenarioDebriefSpoken(scenario, true);
@@ -418,6 +423,7 @@ export function autoDebriefActiveScam(session: SessionState): string | null {
   session.mode = "debrief";
   session.drillsCompleted += 1;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.lastInterruptedUtterance = "";
 
   const spoken = formatScenarioDebriefSpoken(scenario, false);
@@ -443,6 +449,7 @@ export function presentDefenseTip(session: SessionState): { picked: DefenseTip; 
   session.activeScenario = null;
   session.activeNewsStory = null;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.tipsSharedCount += 1;
   session.lastInterruptedUtterance = "";
 
@@ -473,6 +480,7 @@ export function presentNewsStory(
       session.activeTip = null;
       session.mode = "explore";
       session.roleplayTurns = 0;
+      session.currentCheckCounted = false;
       session.lastInterruptedUtterance = "";
       session.history.push({ role: "user", content: `News about ${cleanTopic}.` });
       session.history.push({ role: "assistant", content: spoken });
@@ -489,6 +497,7 @@ export function presentNewsStory(
     session.activeScenario = null;
     session.activeTip = null;
     session.roleplayTurns = 0;
+    session.currentCheckCounted = false;
     session.lastInterruptedUtterance = "";
 
     const spoken = formatNewsStorySpoken(matched, isFirst);
@@ -506,6 +515,7 @@ export function presentNewsStory(
     session.activeTip = null;
     session.mode = "explore";
     session.roleplayTurns = 0;
+    session.currentCheckCounted = false;
     session.lastInterruptedUtterance = "";
     session.history.push({
       role: "user",
@@ -526,6 +536,7 @@ export function presentNewsStory(
   session.activeScenario = null;
   session.activeTip = null;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.lastInterruptedUtterance = "";
 
   const spoken = formatNewsStorySpoken(nextStory, isFirst);
@@ -549,6 +560,7 @@ export function rememberEducationalTurn(
   session.activeNewsStory = null;
   session.activeTip = null;
   session.roleplayTurns = 0;
+  session.currentCheckCounted = false;
   session.lastInterruptedUtterance = "";
   session.history.push({ role: "user", content: userText });
   session.history.push({ role: "assistant", content: spokenText });
